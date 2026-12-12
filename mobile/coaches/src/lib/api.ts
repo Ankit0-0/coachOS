@@ -251,6 +251,39 @@ export const coachInviteApi = {
 };
 
 // ---------------------------------------------------------------------------
+// Scheduled calls (the coach's calendar)
+// ---------------------------------------------------------------------------
+
+export interface ScheduledCall {
+  id: string;
+  clientId: string;
+  client: { id: string; name: string; email: string };
+  /** An ISO instant; show it in the device's local time. */
+  startsAt: string;
+  durationMinutes: number;
+  createdAt: string;
+}
+
+export const callApi = {
+  /** Calls from `from` (an ISO instant) on, soonest first, with clients the coach still coaches. */
+  list(from: string): Promise<ScheduledCall[]> {
+    return apiRequest<{ calls: ScheduledCall[] }>(`/coach/calls?from=${encodeURIComponent(from)}`).then(
+      (data) => data.calls,
+    );
+  },
+
+  create(input: { clientId: string; startsAt: string; durationMinutes?: number }): Promise<ScheduledCall> {
+    return apiRequest<{ call: ScheduledCall }>('/coach/calls', { method: 'POST', body: input }).then(
+      (data) => data.call,
+    );
+  },
+
+  cancel(callId: string): Promise<void> {
+    return apiRequest<void>(`/coach/calls/${encodeURIComponent(callId)}`, { method: 'DELETE' });
+  },
+};
+
+// ---------------------------------------------------------------------------
 // Coaching requests (clients asking to join, from Explore)
 // ---------------------------------------------------------------------------
 

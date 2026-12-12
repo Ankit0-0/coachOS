@@ -1,8 +1,9 @@
 import { SymbolView } from 'expo-symbols';
-import { useState, type ComponentProps, type ReactNode, type Ref } from 'react';
+import { useRef, useState, type ComponentProps, type ReactNode, type Ref } from 'react';
 import {
   ActivityIndicator,
   Pressable,
+  ScrollView,
   StyleSheet,
   Switch,
   TextInput,
@@ -255,6 +256,9 @@ type SelectProps<T extends string> = {
   disabled?: boolean;
 };
 
+/** Past this many options the open list scrolls instead of growing. */
+const SELECT_VISIBLE_OPTIONS = 6;
+
 /** Dropdown: a field showing the choice; the options open inline below it. */
 export function Select<T extends string>({
   options,
@@ -266,8 +270,11 @@ export function Select<T extends string>({
 }: SelectProps<T>) {
   const theme = useTheme();
   const [open, setOpen] = useState(false);
+  const list = useRef<ScrollView>(null);
   const selected = options.find((option) => option.value === value);
+  const selectedIndex = options.findIndex((option) => option.value === value);
   const isOpen = open && !disabled;
+  const scrolls = options.length > SELECT_VISIBLE_OPTIONS;
 
   return (
     <View style={styles.select}>
@@ -304,10 +311,20 @@ export function Select<T extends string>({
       </Pressable>
 
       {isOpen ? (
-        <View
+        <ScrollView
+          ref={list}
           accessibilityRole="radiogroup"
           accessibilityLabel={accessibilityLabel}
-          style={[styles.menu, { backgroundColor: theme.surface, borderColor: theme.border }]}>
+          scrollEnabled={scrolls}
+          nestedScrollEnabled
+          keyboardShouldPersistTaps="handled"
+          // Opens on the current choice, a little down so the one before shows too.
+          onLayout={() => list.current?.scrollTo({ y: Math.max(0, selectedIndex - 1) * HitTarget, animated: false })}
+          style={[
+            styles.menu,
+            scrolls && styles.menuScrolls,
+            { backgroundColor: theme.surface, borderColor: theme.border },
+          ]}>
           {options.map((option) => {
             const isSelected = option.value === value;
             return (
@@ -327,7 +344,7 @@ export function Select<T extends string>({
               </Pressable>
             );
           })}
-        </View>
+        </ScrollView>
       ) : null}
     </View>
   );
@@ -506,6 +523,10 @@ const styles = StyleSheet.create({
     borderRadius: Radii.md,
     borderWidth: 1,
     padding: Spacing.one,
+  },
+  // Half a row past the limit, so it's plain the list goes on.
+  menuScrolls: {
+    maxHeight: HitTarget * (SELECT_VISIBLE_OPTIONS + 0.5) + Spacing.two,
   },
   option: {
     flexDirection: 'row',

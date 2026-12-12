@@ -9,7 +9,16 @@ import {
   type ApiErrorContext,
 } from '@/lib/api-errors';
 
-const CONTEXTS: ApiErrorContext[] = ['login', 'signup', 'forgotPassword', 'resetPassword', 'googleSignIn', 'appleSignIn', 'session'];
+const CONTEXTS: ApiErrorContext[] = [
+  'login',
+  'signup',
+  'forgotPassword',
+  'resetPassword',
+  'googleSignIn',
+  'appleSignIn',
+  'scheduleCall',
+  'session',
+];
 
 describe('contextForRequest', () => {
   it('recognises the login endpoint regardless of method case and query', () => {
@@ -32,6 +41,13 @@ describe('messageForStatus', () => {
 
   it('reports no connection for status 0', () => {
     expect(messageForStatus(0, 'login')).toBe(CONNECTION_MESSAGE);
+  });
+
+  it('says why booking a call failed, and keeps the expired-session copy there', () => {
+    const context = contextForRequest('POST', '/coach/calls');
+    expect(context).toBe('scheduleCall');
+    expect(messageForStatus(400, context)).toBe('That time has already passed. Pick a later one.');
+    expect(messageForStatus(401, context)).toBe('Your session has expired. Please sign in again.');
   });
 
   it('falls back to the generic line for an unmapped status', () => {

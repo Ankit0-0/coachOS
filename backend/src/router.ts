@@ -3,6 +3,7 @@ import { Router } from "express";
 import { accountRouter, meRouter } from "./features/account/routes.js";
 import { adminCoachRouter, adminPlanRouter } from "./features/admin/routes.js";
 import { authRouter } from "./features/auth/routes.js";
+import { coachCallRouter } from "./features/call/routes.js";
 import {
   clientCoachRequestRouter,
   clientDirectoryRouter,
@@ -48,6 +49,7 @@ router.use("/coach/diet-items", coachDietItemRouter);
 router.use("/coach/clients", coachClientRouter);
 router.use("/coach/clients", coachSubscriptionRouter);
 router.use("/coach/profile", coachProfileRouter);
+router.use("/coach/calls", coachCallRouter);
 router.use("/client/profile", clientProfileRouter);
 router.use("/client/schedule", clientScheduleRouter);
 router.use("/client/subscription", clientSubscriptionRouter);
