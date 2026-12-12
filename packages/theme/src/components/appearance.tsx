@@ -1,34 +1,28 @@
-import { StyleSheet } from 'react-native';
+import { useAppearance } from '../provider';
+import { Toggle } from './controls';
+import { Card, ListRow, Section } from './surfaces';
 
-import { useAppearance, type AppearanceMode } from '../provider';
-import { Spacing } from '../tokens';
-import { SegmentedControl } from './controls';
-import { Card, Section } from './surfaces';
-import { ThemedText } from './text';
-
-const MODES = [
-  { value: 'system', label: 'System' },
-  { value: 'light', label: 'Light' },
-  { value: 'dark', label: 'Dark' },
-] as const satisfies readonly { value: AppearanceMode; label: string }[];
-
-/** Profile's System / Light / Dark picker; applies at once and is remembered. */
+/**
+ * Profile's dark mode switch; applies at once and is remembered. A stored
+ * legacy 'system' still resolves, and the switch shows what it resolved to.
+ */
 export function AppearanceSection() {
-  const { mode, setMode } = useAppearance();
+  const { scheme, setMode } = useAppearance();
+  const isDark = scheme === 'dark';
   return (
     <Section title="Appearance">
-      <Card style={styles.card}>
-        <ThemedText type="small" themeColor="textSecondary">
-          System follows your phone&apos;s setting.
-        </ThemedText>
-        <SegmentedControl options={MODES} value={mode} onChange={setMode} accessibilityLabel="Appearance" />
+      <Card padded={false}>
+        <ListRow
+          label="Dark mode"
+          trailing={
+            <Toggle
+              value={isDark}
+              onValueChange={(dark) => setMode(dark ? 'dark' : 'light')}
+              accessibilityLabel="Dark mode"
+            />
+          }
+        />
       </Card>
     </Section>
   );
 }
-
-const styles = StyleSheet.create({
-  card: {
-    gap: Spacing.twoHalf,
-  },
-});

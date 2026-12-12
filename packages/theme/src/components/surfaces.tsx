@@ -4,7 +4,7 @@ import { SymbolView } from 'expo-symbols';
 
 import { useTheme } from '../provider';
 import type { ThemeColor } from '../themes';
-import { Radii, Spacing } from '../tokens';
+import { HitTarget, Radii, Spacing } from '../tokens';
 import { ThemedText } from './text';
 
 type CardProps = ViewProps & {
@@ -74,6 +74,50 @@ export function Row({ children, onPress, chevron, accessibilityLabel, accessibil
       accessibilityRole="button"
       accessibilityLabel={accessibilityLabel}
       accessibilityHint={accessibilityHint}
+      disabled={disabled}
+      onPress={onPress}
+      style={({ pressed }) => [frame, pressed && { backgroundColor: theme.surfaceInset }]}>
+      {content}
+    </Pressable>
+  );
+}
+
+type ListRowProps = {
+  label: string;
+  description?: string;
+  /** Right-aligned control, e.g. a Toggle. */
+  trailing?: ReactNode;
+  onPress?: () => void;
+  tone?: 'default' | 'danger';
+  /** Hairline under the row, between rows of one card. */
+  divider?: boolean;
+  disabled?: boolean;
+};
+
+/** One line of a settings-style card (`Card padded={false}`): label left, control right. */
+export function ListRow({ label, description, trailing, onPress, tone = 'default', divider, disabled }: ListRowProps) {
+  const theme = useTheme();
+  const frame = [styles.listRow, divider && { borderBottomWidth: 1, borderBottomColor: theme.border }];
+  const content = (
+    <>
+      <View style={styles.listRowCopy}>
+        <ThemedText type="smallBold" themeColor={tone === 'danger' ? 'danger' : 'textPrimary'}>
+          {label}
+        </ThemedText>
+        {description ? (
+          <ThemedText type="small" themeColor="textSecondary">
+            {description}
+          </ThemedText>
+        ) : null}
+      </View>
+      {trailing}
+    </>
+  );
+  if (!onPress) return <View style={frame}>{content}</View>;
+  return (
+    <Pressable
+      accessibilityRole="button"
+      aria-disabled={!!disabled}
       disabled={disabled}
       onPress={onPress}
       style={({ pressed }) => [frame, pressed && { backgroundColor: theme.surfaceInset }]}>
@@ -162,6 +206,18 @@ const styles = StyleSheet.create({
     paddingVertical: Spacing.twoHalf,
     borderRadius: Radii.md,
     borderWidth: 1,
+  },
+  listRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: Spacing.three,
+    minHeight: HitTarget,
+    paddingHorizontal: Spacing.threeHalf,
+    paddingVertical: Spacing.twoHalf,
+  },
+  listRowCopy: {
+    flex: 1,
+    gap: Spacing.half,
   },
   section: {
     gap: Spacing.twoHalf,

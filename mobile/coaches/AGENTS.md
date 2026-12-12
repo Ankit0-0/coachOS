@@ -20,8 +20,9 @@ not Tailwind/NativeWind. Follow these rules for every component:
   add a named step to `Spacing` in `packages/theme/src/tokens.ts`.
 - **Reach for the shared components first**: `Card`, `InsetPanel`, `Row`,
   `Chip`, `Button`, `Checkbox`, `Avatar`, `NumberBadge`, `CountBadge`,
-  `Callout`, `ProgressBar`, `Section`, `TextField`, `SegmentedControl`,
-  `IconTile`, `ThemedText`, `ThemedView`. The files in
+  `Callout`, `ProgressBar`, `Section`, `ListRow`, `TextField`,
+  `SegmentedControl`, `Select`, `Toggle`, `IconTile`, `ThemedText`,
+  `ThemedView`. The files in
   `components/ui/` re-export them. Don't build a local card or button.
 - **Typefaces are the landing page's**: DM Sans for text, Manrope for
   headings, loaded by name in `Fonts`. Never a font family string, and
@@ -49,8 +50,8 @@ styling library — this is a deliberate choice, not an oversight.
 
 The apps look like the landing page (`landing-page/`): warm off-white page,
 white cards, deep forest green, sage and terracotta accents. Light is the
-primary look; dark is a warm version of the same palette. Users pick
-System / Light / Dark in Profile.
+primary look; dark is a warm version of the same palette. Users switch
+Dark mode on or off in Profile.
 
 - **Cards on a warm page.** An outer `Card` is white, radius 24, 1px border,
   and a very soft shadow in light mode only; dark mode uses the border

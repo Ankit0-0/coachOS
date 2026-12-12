@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 
 import { addMonths, isDateKey } from '@/lib/dates';
-import { defaultPeriod, periodError, periodInput, presetOf } from '@/lib/subscription-period';
+import { defaultPeriod, periodError, periodInput, periodRangeLabel, presetOf } from '@/lib/subscription-period';
 
 describe('addMonths', () => {
   it('moves to the same day months later', () => {
@@ -70,5 +70,11 @@ describe('periodInput', () => {
       subscriptionEndDate: '2026-12-26',
     });
     expect(periodInput(null)).toBeNull();
+  });
+});
+
+describe('periodRangeLabel', () => {
+  it('reads day, short month and year at both ends', () => {
+    expect(periodRangeLabel({ start: '2026-12-12', end: '2027-03-12' })).toBe('12 Dec 2026 – 12 Mar 2027');
   });
 });
