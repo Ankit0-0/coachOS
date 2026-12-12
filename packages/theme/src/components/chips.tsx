@@ -122,21 +122,27 @@ type AvatarProps = {
   imageUrl?: string | null;
   /** Landing convention: green for coaches, warm for clients. */
   tone?: AvatarTone;
+  /** Red dot at the top right: something here needs a look. */
+  dot?: boolean;
 };
 
-export function Avatar({ name, size = 'md', imageUrl, tone = 'green' }: AvatarProps) {
+export function Avatar({ name, size = 'md', imageUrl, tone = 'green', dot = false }: AvatarProps) {
   const theme = useTheme();
   const { box, font } = AVATAR_SIZES[size];
   const { fill, text } = AVATAR_COLORS[tone];
   // Signed URLs expire; initials stay underneath as the backdrop.
   return (
-    <View style={[styles.circle, { width: box, height: box, backgroundColor: theme[fill] }]}>
-      <ThemedText themeColor={text} style={[styles.initials, { fontSize: font, lineHeight: font * 1.25 }]}>
-        {initialsOf(name)}
-      </ThemedText>
-      {imageUrl ? (
-        <Image source={{ uri: imageUrl }} accessibilityLabel={`${name}'s photo`} style={styles.image} />
-      ) : null}
+    <View style={{ width: box, height: box }}>
+      <View style={[styles.circle, { width: box, height: box, backgroundColor: theme[fill] }]}>
+        <ThemedText themeColor={text} style={[styles.initials, { fontSize: font, lineHeight: font * 1.25 }]}>
+          {initialsOf(name)}
+        </ThemedText>
+        {imageUrl ? (
+          <Image source={{ uri: imageUrl }} accessibilityLabel={`${name}'s photo`} style={styles.image} />
+        ) : null}
+      </View>
+      {/* Outside the clipped circle, ringed in the surface colour so it reads on any photo. */}
+      {dot ? <View style={[styles.dot, { backgroundColor: theme.danger, borderColor: theme.surface }]} /> : null}
     </View>
   );
 }
@@ -154,6 +160,15 @@ export function IconTile({ icon, tone = 'green', size = 44 }: { icon: SymbolName
 }
 
 const styles = StyleSheet.create({
+  dot: {
+    position: 'absolute',
+    top: 0,
+    right: 0,
+    width: Spacing.twoHalf,
+    height: Spacing.twoHalf,
+    borderRadius: Radii.pill,
+    borderWidth: 2,
+  },
   chip: {
     flexDirection: 'row',
     alignItems: 'center',

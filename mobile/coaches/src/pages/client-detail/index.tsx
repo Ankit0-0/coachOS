@@ -28,6 +28,7 @@ import { useDesktopLayout, useTheme } from '@/hooks/use-theme';
 import {
   assignmentApi,
   coachClientApi,
+  coachInviteApi,
   type CheckIn,
   type ClientProfile,
   type PlanAssignment,
@@ -39,6 +40,7 @@ import { buildTelUrl, startCall } from '@/lib/call';
 import { confirmDestructive } from '@/lib/confirm';
 import { dayOfMonth, formatDateKey, lastNDaysRange, longDateLabel, monthRange, shortDateLabel } from '@/lib/dates';
 import { formatPhone } from '@/lib/phone';
+import { attentionLabels } from '@/lib/roster';
 import { planStats, planSummary } from '@/lib/plan-format';
 import { DEFAULT_WEIGHT_RANGE, weightRangeDates, type WeightRangeKey } from '@/lib/weight-range';
 import { allWeightsRange, summarizeWeights } from '@/lib/weight-summary';
@@ -126,8 +128,22 @@ export function ClientDetailScreen({ clientId, name, email }: ClientDetailScreen
       return { year: shifted.getFullYear(), month: shifted.getMonth() };
     });
 
+  /** What the roster's red dot stood for; empty when all is well. */
+  const [attention, setAttention] = useState<string[]>([]);
+  // From the roster itself, so the reasons always match the dot.
+  const loadAttention = useCallback(async () => {
+    try {
+      const invites = await coachInviteApi.list('ACCEPTED');
+      const invite = invites.find((row) => (row.clientId ?? row.client?.id) === clientId);
+      setAttention(invite ? attentionLabels(invite.attention, invite.subscriptionStatus) : []);
+    } catch {
+      // Keep the line that's on screen.
+    }
+  }, [clientId]);
+
   const loadAll = useCallback(async () => {
     const weightRange = lastNDaysRange(WEIGHT_LOOKBACK_DAYS);
+    void loadAttention();
     try {
       const [assignmentRows, profileRow, weightRows, checkInRows, scheduleRows, allWeightRows] = await Promise.all([
         assignmentApi.listForClient(clientId),
@@ -148,7 +164,7 @@ export function ClientDetailScreen({ clientId, name, email }: ClientDetailScreen
     } finally {
       setIsLoading(false);
     }
-  }, [clientId, month.from, month.to]);
+  }, [clientId, month.from, month.to, loadAttention]);
 
   // Range changes can overlap: only the latest request may land.
   const loadChartWeights = useCallback(async () => {
@@ -569,7 +585,14 @@ export function ClientDetailScreen({ clientId, name, email }: ClientDetailScreen
     </Section>
   );
 
-  const subscriptionCard = <SubscriptionSection ref={subscriptionSection} clientId={clientId} clientName={name} />;
+  const subscriptionCard = (
+    <SubscriptionSection
+      ref={subscriptionSection}
+      clientId={clientId}
+      clientName={name}
+      onChange={() => void loadAttention()}
+    />
+  );
   const strengthCard = <StrengthSection ref={strengthSection} clientId={clientId} />;
 
   const removeSection = (
@@ -631,6 +654,17 @@ export function ClientDetailScreen({ clientId, name, email }: ClientDetailScreen
               {canContact ? null : <ThemedText type="meta">Hasn’t added a phone number yet</ThemedText>}
             </View>
           </View>
+
+          {attention.length > 0 ? (
+            <View
+              accessibilityLabel={`Needs attention: ${attention.join(', ')}`}
+              style={[styles.attention, { backgroundColor: theme.dangerSoft }]}>
+              <View style={[styles.attentionDot, { backgroundColor: theme.danger }]} />
+              <ThemedText type="smallBold" themeColor="danger" style={styles.attentionText}>
+                {attention.join(' · ')}
+              </ThemedText>
+            </View>
+          ) : null}
 
           {isDesktop ? (
             // Who they are and what they are on, beside how they are doing.
@@ -715,6 +749,22 @@ const styles = StyleSheet.create({
     flex: 1,
     gap: Spacing.one,
     alignItems: 'flex-start',
+  },
+  attention: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: Spacing.two,
+    borderRadius: Radii.md,
+    paddingHorizontal: Spacing.three,
+    paddingVertical: Spacing.twoHalf,
+  },
+  attentionDot: {
+    width: Spacing.two,
+    height: Spacing.two,
+    borderRadius: Radii.pill,
+  },
+  attentionText: {
+    flex: 1,
   },
   fieldCard: {
     paddingHorizontal: Spacing.three,

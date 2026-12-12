@@ -6,7 +6,7 @@ import { ClientListItem } from '@/components/clients/ClientListItem';
 import { SubscriptionPeriodPicker } from '@/components/subscription-period-picker';
 import { ThemedText } from '@/components/themed-text';
 import { Button } from '@/components/ui/button';
-import { Card, InsetPanel } from '@/components/ui/card';
+import { Card } from '@/components/ui/card';
 import { Chip } from '@/components/ui/pill';
 import { Section } from '@/components/ui/section';
 import { Radii, Spacing } from '@/constants/theme';
@@ -141,22 +141,20 @@ export function ClientsSection({ ref, aside }: ClientsSectionProps) {
               </ThemedText>
             </Card>
           ) : (
-            <Card style={styles.listCard}>
-              <InsetPanel>
-                {preview.map((invite) => (
-                  <ClientListItem
-                    key={invite.id}
-                    clientId={invite.clientId ?? invite.client?.id ?? ''}
-                    name={invite.client?.name ?? invite.clientEmail}
-                    email={invite.client?.email ?? invite.clientEmail}
-                    avatarUrl={invite.client?.avatarUrl}
-                    subscriptionStatus={invite.subscriptionStatus}
-                    lastCheckInDate={invite.lastCheckInDate}
-                    attention={invite.attention}
-                  />
-                ))}
-              </InsetPanel>
-            </Card>
+            <View style={styles.list}>
+              {preview.map((invite) => (
+                <ClientListItem
+                  key={invite.id}
+                  clientId={invite.clientId ?? invite.client?.id ?? ''}
+                  name={invite.client?.name ?? invite.clientEmail}
+                  email={invite.client?.email ?? invite.clientEmail}
+                  avatarUrl={invite.client?.avatarUrl}
+                  subscriptionStatus={invite.subscriptionStatus}
+                  lastCheckInDate={invite.lastCheckInDate}
+                  attention={invite.attention}
+                />
+              ))}
+            </View>
           )}
         </Section>
       </View>
@@ -226,8 +224,8 @@ const styles = StyleSheet.create({
   emptyCard: {
     gap: Spacing.one,
   },
-  listCard: {
-    padding: Spacing.twoHalf,
+  list: {
+    gap: Spacing.two,
   },
   inviteCard: {
     gap: Spacing.twoHalf,
