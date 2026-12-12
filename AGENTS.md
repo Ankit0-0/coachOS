@@ -42,7 +42,7 @@ given, stop and say so in your reply instead of silently picking one.
 `--filter` matches the **package name**, not the directory:
 `--filter coachos-landing`, never `--filter landing-page`.
 
-Toolchain: Node 22, pnpm 11.13.0 (pinned by `packageManager` in the root
+Toolchain: Node 22, pnpm 11.13.1 (pinned by `packageManager` in the root
 `package.json`), Turborepo for `dev` / `build` / `lint` / `typecheck` fan-out.
 
 ## 2. Commands
