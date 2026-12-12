@@ -47,7 +47,8 @@ export async function deleteAccount(userId: string) {
     await tx.coachClientInvite.deleteMany({ where: { OR: [{ clientId: userId }, { clientEmail: user.email }] } });
     await tx.earlyAccessSignup.deleteMany({ where: { email: user.email } });
     // Everything else cascades from the user row: profiles, weigh-ins,
-    // subscriptions, requests, sent invites, accounts, reset codes, push tokens.
+    // subscriptions, requests, sent invites, scheduled calls, accounts, reset
+    // codes, push tokens.
     await tx.user.delete({ where: { id: userId } });
   });
   getLogger().info({ userId, role: user.role }, "deleteAccount: account and its data deleted");

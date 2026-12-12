@@ -80,6 +80,10 @@ model User {
   coachSubscriptions  Subscription[] @relation("CoachSubscriptions")
   clientSubscriptions Subscription[] @relation("ClientSubscriptions")
 
+  /// Calls a coach booked, and the ones booked with this client.
+  coachCalls  ScheduledCall[] @relation("CoachCalls")
+  clientCalls ScheduledCall[] @relation("ClientCalls")
+
   passwordResetTokens PasswordResetToken[]
   pushTokens          PushToken[]
 
@@ -479,4 +483,25 @@ model DietItem {
   /// Global names: raw-SQL partial index "DietItem_name_global_key"; see Exercise.
   @@unique([name, createdById])
   @@index([createdById])
+}
+
+/// A call a coach booked with a client. Kept here; the coach app hands it to
+/// Google Calendar through a prefilled link, so the server never touches Google.
+model ScheduledCall {
+  id String @id @default(cuid())
+
+  coachId String
+  coach   User   @relation("CoachCalls", fields: [coachId], references: [id], onDelete: Cascade)
+
+  clientId String
+  client   User   @relation("ClientCalls", fields: [clientId], references: [id], onDelete: Cascade)
+
+  /// An instant, not a date key: the app turns the coach's local day and time into UTC.
+  startsAt        DateTime
+  durationMinutes Int      @default(30)
+
+  createdAt DateTime @default(now())
+
+  @@index([coachId, startsAt])
+  @@index([clientId])
 }

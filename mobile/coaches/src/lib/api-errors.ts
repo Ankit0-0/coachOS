@@ -24,6 +24,7 @@ export type ApiErrorContext =
   | 'resetPassword'
   | 'googleSignIn'
   | 'appleSignIn'
+  | 'scheduleCall'
   /** Any request made while signed in. */
   | 'session';
 
@@ -34,6 +35,7 @@ const CONTEXT_BY_ENDPOINT: Record<string, ApiErrorContext> = {
   'POST /auth/reset-password': 'resetPassword',
   'POST /auth/google': 'googleSignIn',
   'POST /auth/apple': 'appleSignIn',
+  'POST /coach/calls': 'scheduleCall',
 };
 
 export function contextForRequest(method: string, path: string): ApiErrorContext {
@@ -71,6 +73,11 @@ export function messageForStatus(status: number, context: ApiErrorContext): stri
     case 'appleSignIn':
       if (status === 401) return 'Apple sign-in didn’t go through. Please try again.';
       if (status === 503) return 'Apple sign-in isn’t available right now. Use your email and password instead.';
+      break;
+    case 'scheduleCall':
+      if (status === 400) return 'That time has already passed. Pick a later one.';
+      if (status === 403) return 'You can only book calls with clients you coach right now.';
+      if (status === 401) return 'Your session has expired. Please sign in again.';
       break;
     case 'session':
       if (status === 401) return 'Your session has expired. Please sign in again.';

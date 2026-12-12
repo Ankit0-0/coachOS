@@ -2,7 +2,7 @@ import { router, useFocusEffect } from 'expo-router';
 import { useCallback, useState } from 'react';
 import { ActivityIndicator, Pressable, StyleSheet, View } from 'react-native';
 
-import { DeleteAccountSection } from '@/components/profile/delete-account-section';
+import { AccountSection } from '@/components/profile/account-section';
 import { RemindersSection } from '@/components/profile/reminders-section';
 import { ScreenScaffold } from '@/components/screen-scaffold';
 import { ThemedText } from '@/components/themed-text';
@@ -13,7 +13,6 @@ import { FieldRow } from '@/components/ui/field-row';
 import { Chip } from '@/components/ui/pill';
 import { Section } from '@/components/ui/section';
 import { Radii, Spacing } from '@/constants/theme';
-import { useAuth } from '@/contexts/auth';
 import { useRefresh } from '@/hooks/use-refresh';
 import { useTheme } from '@/hooks/use-theme';
 import { clientProfileApi, trackingApi, type ClientProfile, type DietPreference, type WeightEntry } from '@/lib/api';
@@ -77,7 +76,6 @@ function parseOptionalNumber(raw: string): number | null | undefined {
 
 export function ProfileScreen() {
   const theme = useTheme();
-  const { signOut } = useAuth();
   const [profile, setProfile] = useState<ClientProfile | null>(null);
   const [planCount, setPlanCount] = useState(0);
   // Null when they couldn't load: unknown, which is not the same as none.
@@ -88,7 +86,6 @@ export function ProfileScreen() {
   const [draft, setDraft] = useState<Draft | null>(null);
   // Shown inline rather than via Alert, which is a no-op on React Native Web.
   const [formError, setFormError] = useState<string | null>(null);
-  const [isConfirmingSignOut, setIsConfirmingSignOut] = useState(false);
   /** A failed reload while a profile is already on screen: keep it, and say so. */
   const [loadError, setLoadError] = useState<string | null>(null);
   const [isUploadingAvatar, setIsUploadingAvatar] = useState(false);
@@ -447,39 +444,10 @@ export function ProfileScreen() {
 
       <AppearanceSection />
 
-      <Section title="Account">
-        <Card>
-          <ThemedText type="smallBold">Signed in as {profile.email}</ThemedText>
-          <ThemedText type="small" themeColor="textSecondary" style={styles.accountCopy}>
-            Your email is your sign-in and can&apos;t be changed here yet.
-          </ThemedText>
-
-          {isConfirmingSignOut ? (
-            <View style={styles.confirmBlock}>
-              <ThemedText type="small" themeColor="textSecondary">
-                You&apos;ll need to sign in again to reach your plans.
-              </ThemedText>
-              <View style={styles.confirmActions}>
-                <View style={styles.confirmAction}>
-                  <Button
-                    label="Cancel"
-                    variant="secondary"
-                    onPress={() => setIsConfirmingSignOut(false)}
-                    fullWidth
-                  />
-                </View>
-                <View style={styles.confirmAction}>
-                  <Button label="Sign out" variant="danger" onPress={() => void signOut()} fullWidth />
-                </View>
-              </View>
-            </View>
-          ) : (
-            <Button label="Sign out" variant="danger" onPress={() => setIsConfirmingSignOut(true)} fullWidth />
-          )}
-        </Card>
-      </Section>
-
-      <DeleteAccountSection consequence="Your profile, weigh-ins, photos and check-in history are deleted, and your coach loses access to them." />
+      <AccountSection
+        signOutNote="You’ll need to sign in again to reach your plans."
+        deleteConsequence="Your profile, weigh-ins, photos and check-in history are deleted, and your coach loses access to them."
+      />
     </ScreenScaffold>
   );
 }
@@ -546,19 +514,6 @@ const styles = StyleSheet.create({
     gap: Spacing.two,
   },
   formAction: {
-    flex: 1,
-  },
-  accountCopy: {
-    marginBottom: Spacing.two,
-  },
-  confirmBlock: {
-    gap: Spacing.two,
-  },
-  confirmActions: {
-    flexDirection: 'row',
-    gap: Spacing.two,
-  },
-  confirmAction: {
     flex: 1,
   },
   errorCopy: {

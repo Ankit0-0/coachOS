@@ -4,6 +4,7 @@ import { Appearance, useColorScheme } from 'react-native';
 import { loadMode, saveMode } from './storage';
 import { Themes, type ColorSchemeName, type Theme } from './themes';
 
+/** 'system' is legacy: no longer offered, but a stored one still follows the phone. */
 export type AppearanceMode = 'system' | 'light' | 'dark';
 
 /** Until the user picks; never written to storage, so a stored choice always wins. */

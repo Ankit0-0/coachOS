@@ -17,7 +17,7 @@ function auth(user: TestUser) {
 
 const leftovers: string[] = [];
 
-/** A coach and client with a plan, an assignment, a check-in and a weigh-in between them. */
+/** A coach and client with a plan, an assignment, a check-in, a weigh-in and a booked call between them. */
 async function coachingPair(prefix: string) {
   const coach = await registerUser("COACH", `${prefix}-coach`);
   const client = await registerUser("CLIENT", `${prefix}-client`);
@@ -34,6 +34,8 @@ async function coachingPair(prefix: string) {
     .send({ assignmentId: assignment.body.assignment.id, date: today, completedItemIds: [] });
   expect(checkIn.status).toBeLessThan(300);
   expect((await api.post("/v1/tracking/weight").set(auth(client)).send({ date: today, weightKg: 70 })).status).toBeLessThan(300);
+  const tomorrow = new Date(Date.now() + 24 * 60 * 60 * 1000).toISOString();
+  expect((await api.post("/v1/coach/calls").set(auth(coach)).send({ clientId: client.id, startsAt: tomorrow })).status).toBe(201);
 
   return { coach, client, planId: plan.body.plan.id as string, assignmentId: assignment.body.assignment.id as string };
 }
@@ -54,6 +56,7 @@ describe("DELETE /v1/account", () => {
     expect(await prisma.checkIn.count({ where: { assignmentId } })).toBe(0);
     expect(await prisma.weightEntry.count({ where: { clientId: client.id } })).toBe(0);
     expect(await prisma.coachClientInvite.count({ where: { clientEmail: client.email } })).toBe(0);
+    expect(await prisma.scheduledCall.count({ where: { clientId: client.id } })).toBe(0);
     expect(await prisma.user.findUnique({ where: { id: coach.id } })).not.toBeNull();
     expect(await prisma.plan.findUnique({ where: { id: planId } })).not.toBeNull();
   });
@@ -67,6 +70,7 @@ describe("DELETE /v1/account", () => {
     expect(await prisma.user.findUnique({ where: { id: coach.id } })).toBeNull();
     expect(await prisma.plan.findUnique({ where: { id: planId } })).toBeNull();
     expect(await prisma.planAssignment.findUnique({ where: { id: assignmentId } })).toBeNull();
+    expect(await prisma.scheduledCall.count({ where: { coachId: coach.id } })).toBe(0);
     expect(await prisma.user.findUnique({ where: { id: client.id } })).not.toBeNull();
   });
 

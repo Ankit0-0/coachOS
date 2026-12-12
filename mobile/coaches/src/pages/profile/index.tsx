@@ -1,8 +1,8 @@
 import { useFocusEffect } from 'expo-router';
 import { useCallback, useState } from 'react';
-import { ActivityIndicator, Pressable, StyleSheet, Switch, View } from 'react-native';
+import { ActivityIndicator, Pressable, StyleSheet, View } from 'react-native';
 
-import { DeleteAccountSection } from '@/components/profile/delete-account-section';
+import { AccountSection } from '@/components/profile/account-section';
 import { RemindersSection } from '@/components/profile/reminders-section';
 import { ScreenScaffold } from '@/components/screen-scaffold';
 import { ThemedText } from '@/components/themed-text';
@@ -13,14 +13,13 @@ import { FieldRow } from '@/components/ui/field-row';
 import { Chip } from '@/components/ui/pill';
 import { Section } from '@/components/ui/section';
 import { Radii, Spacing } from '@/constants/theme';
-import { useAuth } from '@/contexts/auth';
 import { useRefresh } from '@/hooks/use-refresh';
 import { useTheme } from '@/hooks/use-theme';
 import { coachInviteApi, coachProfileApi, planApi, type CoachProfile } from '@/lib/api';
 import { pickAndUploadImage } from '@/lib/image-upload';
 import { isValidUpiId } from '@/lib/payment';
 import { formatPhone, INVALID_PHONE_MESSAGE, parsePhone, phoneFieldHint, phoneForEditing } from '@/lib/phone';
-import { AppearanceSection, TextField } from '@coachos/theme';
+import { AppearanceSection, ListRow, TextField, Toggle } from '@coachos/theme';
 
 type Stats = { clients: number; workoutPlans: number; dietPlans: number };
 
@@ -56,7 +55,6 @@ function draftFrom(profile: CoachProfile): Draft {
 
 export function ProfileScreen() {
   const theme = useTheme();
-  const { signOut } = useAuth();
   const [profile, setProfile] = useState<CoachProfile | null>(null);
   const [stats, setStats] = useState<Stats>({ clients: 0, workoutPlans: 0, dietPlans: 0 });
   const [isLoading, setIsLoading] = useState(true);
@@ -204,10 +202,6 @@ export function ProfileScreen() {
       setIsSaving(false);
     }
   };
-
-  // Confirmed inline rather than with Alert, which is a no-op on React Native
-  // Web — routed through Alert, the sign-out button did nothing in a browser.
-  const [isConfirmingSignOut, setIsConfirmingSignOut] = useState(false);
 
   if (isLoading) {
     return (
@@ -427,34 +421,26 @@ export function ProfileScreen() {
       )}
 
       <Section title="Explore">
-        <Card style={styles.listingCard}>
-          <View style={styles.listingRow}>
-            <View style={styles.listingCopy}>
-              <ThemedText type="smallBold">Show me in Explore</ThemedText>
-              <ThemedText type="small" themeColor="textSecondary">
-                Clients can find your profile and ask you to coach them. They see your name, photo,
-                bio, specialties and experience — never your email or phone.
-              </ThemedText>
-            </View>
-            <Switch
-              accessibilityLabel="Show me in Explore"
-              value={profile.listedInExplore}
-              onValueChange={(listed) => void handleListingChange(listed)}
-              disabled={isSavingListing}
-              trackColor={{ false: theme.border, true: theme.primary }}
-              // Not `surface`: in dark mode that is the card colour itself, so the
-              // thumb vanished. Muted when off, and onPrimary on the accent track.
-              thumbColor={profile.listedInExplore ? theme.onPrimary : theme.textMuted}
-              // React Native Web ignores thumbColor while on and falls back to its own
-              // Material teal; activeThumbColor is its web-only override.
-              {...({ activeThumbColor: theme.onPrimary } as object)}
-            />
-          </View>
+        <Card padded={false}>
+          <ListRow
+            label="Show me in Explore"
+            description="Clients can find you and ask you to coach them. Your email and phone stay private."
+            trailing={
+              <Toggle
+                value={profile.listedInExplore}
+                onValueChange={(listed) => void handleListingChange(listed)}
+                disabled={isSavingListing}
+                accessibilityLabel="Show me in Explore"
+              />
+            }
+          />
           {profile.listedInExplore && profile.approvalStatus !== 'APPROVED' ? (
-            <ThemedText type="meta">You&apos;ll appear once an admin approves your account.</ThemedText>
+            <ThemedText type="meta" style={styles.listingNote}>
+              You&apos;ll appear once an admin approves your account.
+            </ThemedText>
           ) : null}
           {listingError ? (
-            <View style={[styles.errorBanner, { backgroundColor: theme.dangerSoft }]}>
+            <View style={[styles.errorBanner, styles.listingNote, { backgroundColor: theme.dangerSoft }]}>
               <ThemedText type="small" themeColor="danger">
                 {listingError}
               </ThemedText>
@@ -467,39 +453,10 @@ export function ProfileScreen() {
 
       <AppearanceSection />
 
-      <Section title="Account">
-        <Card>
-          <ThemedText type="smallBold">Signed in as {profile.email}</ThemedText>
-          <ThemedText type="small" themeColor="textSecondary" style={styles.accountCopy}>
-            Your email is your sign-in and can&apos;t be changed here yet.
-          </ThemedText>
-
-          {isConfirmingSignOut ? (
-            <View style={styles.confirmBlock}>
-              <ThemedText type="small" themeColor="textSecondary">
-                You&apos;ll need to sign in again to reach your clients.
-              </ThemedText>
-              <View style={styles.confirmActions}>
-                <View style={styles.confirmAction}>
-                  <Button
-                    label="Cancel"
-                    variant="secondary"
-                    onPress={() => setIsConfirmingSignOut(false)}
-                    fullWidth
-                  />
-                </View>
-                <View style={styles.confirmAction}>
-                  <Button label="Sign out" variant="danger" onPress={() => void signOut()} fullWidth />
-                </View>
-              </View>
-            </View>
-          ) : (
-            <Button label="Sign out" variant="danger" onPress={() => setIsConfirmingSignOut(true)} fullWidth />
-          )}
-        </Card>
-      </Section>
-
-      <DeleteAccountSection consequence="Your profile, the plans you wrote and your clients’ plan history are deleted. Your clients keep their own accounts." />
+      <AccountSection
+        signOutNote="You’ll need to sign in again to reach your clients."
+        deleteConsequence="Your profile, the plans you wrote and your clients’ plan history are deleted. Your clients keep their own accounts."
+      />
     </ScreenScaffold>
   );
 }
@@ -575,19 +532,6 @@ const styles = StyleSheet.create({
   formAction: {
     flex: 1,
   },
-  accountCopy: {
-    marginBottom: Spacing.two,
-  },
-  confirmBlock: {
-    gap: Spacing.two,
-  },
-  confirmActions: {
-    flexDirection: 'row',
-    gap: Spacing.two,
-  },
-  confirmAction: {
-    flex: 1,
-  },
   errorCopy: {
     marginBottom: Spacing.two,
   },
@@ -595,16 +539,8 @@ const styles = StyleSheet.create({
     borderRadius: Radii.sm,
     padding: Spacing.three,
   },
-  listingCard: {
-    gap: Spacing.two,
-  },
-  listingRow: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: Spacing.three,
-  },
-  listingCopy: {
-    flex: 1,
-    gap: Spacing.half,
+  listingNote: {
+    marginHorizontal: Spacing.threeHalf,
+    marginBottom: Spacing.threeHalf,
   },
 });

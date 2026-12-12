@@ -1,9 +1,11 @@
 import { SymbolView } from 'expo-symbols';
-import { useState, type ComponentProps, type ReactNode, type Ref } from 'react';
+import { useRef, useState, type ComponentProps, type ReactNode, type Ref } from 'react';
 import {
   ActivityIndicator,
   Pressable,
+  ScrollView,
   StyleSheet,
+  Switch,
   TextInput,
   View,
   type PressableProps,
@@ -215,6 +217,139 @@ export function SegmentedControl<T extends string>({
   );
 }
 
+type ToggleProps = {
+  value: boolean;
+  onValueChange: (value: boolean) => void;
+  accessibilityLabel: string;
+  disabled?: boolean;
+};
+
+/** On/off switch on the primary track. */
+export function Toggle({ value, onValueChange, accessibilityLabel, disabled }: ToggleProps) {
+  const theme = useTheme();
+  return (
+    <Switch
+      accessibilityLabel={accessibilityLabel}
+      value={value}
+      onValueChange={onValueChange}
+      disabled={disabled}
+      trackColor={{ false: theme.border, true: theme.primary }}
+      // Not `surface`: in dark mode that is the card colour, so the thumb vanished.
+      thumbColor={value ? theme.onPrimary : theme.textMuted}
+      // Web ignores thumbColor while on; activeThumbColor is its override.
+      {...({ activeThumbColor: theme.onPrimary } as object)}
+    />
+  );
+}
+
+const CHEVRON_DOWN: SymbolName = { ios: 'chevron.down', android: 'expand_more', web: 'expand_more' };
+
+type SelectOption<T extends string> = { value: T; label: string };
+
+type SelectProps<T extends string> = {
+  options: readonly SelectOption<T>[];
+  value: T;
+  onChange: (value: T) => void;
+  /** Leading caption inside the field, e.g. "Subscription". */
+  label?: string;
+  accessibilityLabel: string;
+  disabled?: boolean;
+};
+
+/** Past this many options the open list scrolls instead of growing. */
+const SELECT_VISIBLE_OPTIONS = 6;
+
+/** Dropdown: a field showing the choice; the options open inline below it. */
+export function Select<T extends string>({
+  options,
+  value,
+  onChange,
+  label,
+  accessibilityLabel,
+  disabled,
+}: SelectProps<T>) {
+  const theme = useTheme();
+  const [open, setOpen] = useState(false);
+  const list = useRef<ScrollView>(null);
+  const selected = options.find((option) => option.value === value);
+  const selectedIndex = options.findIndex((option) => option.value === value);
+  const isOpen = open && !disabled;
+  const scrolls = options.length > SELECT_VISIBLE_OPTIONS;
+
+  return (
+    <View style={styles.select}>
+      <Pressable
+        accessibilityRole="button"
+        accessibilityLabel={`${accessibilityLabel}: ${selected?.label ?? 'not set'}`}
+        aria-expanded={isOpen}
+        aria-disabled={!!disabled}
+        disabled={disabled}
+        onPress={() => setOpen((current) => !current)}
+        style={({ pressed }) => [
+          styles.field,
+          styles.selectField,
+          {
+            backgroundColor: pressed ? theme.surfaceInset : theme.surface,
+            borderColor: isOpen ? theme.primary : theme.borderInput,
+          },
+          disabled && styles.disabled,
+        ]}>
+        {label ? (
+          <ThemedText type="small" themeColor="textSecondary" style={styles.selectLabel}>
+            {label}
+          </ThemedText>
+        ) : null}
+        <ThemedText type="smallBold" numberOfLines={1} style={!label && styles.selectLabel}>
+          {selected?.label ?? ''}
+        </ThemedText>
+        <SymbolView
+          name={CHEVRON_DOWN}
+          size={18}
+          tintColor={theme.textSecondary}
+          style={isOpen && styles.flipped}
+        />
+      </Pressable>
+
+      {isOpen ? (
+        <ScrollView
+          ref={list}
+          accessibilityRole="radiogroup"
+          accessibilityLabel={accessibilityLabel}
+          scrollEnabled={scrolls}
+          nestedScrollEnabled
+          keyboardShouldPersistTaps="handled"
+          // Opens on the current choice, a little down so the one before shows too.
+          onLayout={() => list.current?.scrollTo({ y: Math.max(0, selectedIndex - 1) * HitTarget, animated: false })}
+          style={[
+            styles.menu,
+            scrolls && styles.menuScrolls,
+            { backgroundColor: theme.surface, borderColor: theme.border },
+          ]}>
+          {options.map((option) => {
+            const isSelected = option.value === value;
+            return (
+              <Pressable
+                key={option.value}
+                accessibilityRole="radio"
+                aria-checked={isSelected}
+                onPress={() => {
+                  setOpen(false);
+                  if (!isSelected) onChange(option.value);
+                }}
+                style={({ pressed }) => [styles.option, pressed && { backgroundColor: theme.surfaceInset }]}>
+                <ThemedText type={isSelected ? 'smallBold' : 'small'} style={styles.selectLabel}>
+                  {option.label}
+                </ThemedText>
+                {isSelected ? <SymbolView name={CHECK} size={16} tintColor={theme.primary} /> : null}
+              </Pressable>
+            );
+          })}
+        </ScrollView>
+      ) : null}
+    </View>
+  );
+}
+
 type TextFieldProps = Omit<TextInputProps, 'style'> & {
   /** The bordered frame. */
   style?: StyleProp<ViewStyle>;
@@ -370,6 +505,36 @@ const styles = StyleSheet.create({
   },
   fieldMultiline: {
     alignItems: 'flex-start',
+  },
+  select: {
+    gap: Spacing.one,
+  },
+  selectField: {
+    gap: Spacing.two,
+    paddingHorizontal: Spacing.three,
+  },
+  selectLabel: {
+    flex: 1,
+  },
+  flipped: {
+    transform: [{ rotate: '180deg' }],
+  },
+  menu: {
+    borderRadius: Radii.md,
+    borderWidth: 1,
+    padding: Spacing.one,
+  },
+  // Half a row past the limit, so it's plain the list goes on.
+  menuScrolls: {
+    maxHeight: HitTarget * (SELECT_VISIBLE_OPTIONS + 0.5) + Spacing.two,
+  },
+  option: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: Spacing.two,
+    minHeight: HitTarget,
+    paddingHorizontal: Spacing.twoHalf,
+    borderRadius: Radii.sm,
   },
   input: {
     flex: 1,

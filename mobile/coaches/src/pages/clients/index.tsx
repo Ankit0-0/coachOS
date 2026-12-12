@@ -6,7 +6,7 @@ import { ClientListItem } from '@/components/clients/ClientListItem';
 import { DetailHeader } from '@/components/detail-header';
 import { ScreenScaffold } from '@/components/screen-scaffold';
 import { ThemedText } from '@/components/themed-text';
-import { Card, InsetPanel } from '@/components/ui/card';
+import { Card } from '@/components/ui/card';
 import { Spacing } from '@/constants/theme';
 import { useRefresh } from '@/hooks/use-refresh';
 import { useDesktopLayout, useTheme } from '@/hooks/use-theme';
@@ -76,11 +76,10 @@ export function ClientsScreen() {
           </ThemedText>
         </Card>
       ) : (
-        <Card style={styles.listCard}>
-          {isDesktop ? (
-            // Two columns, read down the first and then the second.
-            <InsetPanel style={styles.columns}>
-              {[clients.slice(0, Math.ceil(clients.length / 2)), clients.slice(Math.ceil(clients.length / 2))].map(
+        <View style={isDesktop ? styles.columns : styles.list}>
+          {isDesktop
+            ? // Two columns, read down the first and then the second.
+              [clients.slice(0, Math.ceil(clients.length / 2)), clients.slice(Math.ceil(clients.length / 2))].map(
                 (column, index) => (
                   <View key={index} style={styles.column}>
                     {column.map((invite) => (
@@ -88,32 +87,25 @@ export function ClientsScreen() {
                     ))}
                   </View>
                 ),
-              )}
-            </InsetPanel>
-          ) : (
-            <InsetPanel>
-              {clients.map((invite) => (
-                <ClientRow key={invite.id} invite={invite} />
-              ))}
-            </InsetPanel>
-          )}
-        </Card>
+              )
+            : clients.map((invite) => <ClientRow key={invite.id} invite={invite} />)}
+        </View>
       )}
     </ScreenScaffold>
   );
 }
 
 const styles = StyleSheet.create({
-  listCard: {
-    padding: Spacing.twoHalf,
-  },
   columns: {
     flexDirection: 'row',
     alignItems: 'flex-start',
+    gap: Spacing.two,
   },
-  // The tray's own row gap.
   column: {
     flex: 1,
+    gap: Spacing.two,
+  },
+  list: {
     gap: Spacing.two,
   },
 });

@@ -6,7 +6,7 @@ import { ClientListItem } from '@/components/clients/ClientListItem';
 import { SubscriptionPeriodPicker } from '@/components/subscription-period-picker';
 import { ThemedText } from '@/components/themed-text';
 import { Button } from '@/components/ui/button';
-import { Card, InsetPanel, Row } from '@/components/ui/card';
+import { Card } from '@/components/ui/card';
 import { Chip } from '@/components/ui/pill';
 import { Section } from '@/components/ui/section';
 import { Radii, Spacing } from '@/constants/theme';
@@ -40,6 +40,8 @@ export function ClientsSection({ ref, aside }: ClientsSectionProps) {
   const [email, setEmail] = useState('');
   /** The first subscription period; null is open-ended, with no subscription record. */
   const [period, setPeriod] = useState<PeriodDraft>(() => defaultPeriod());
+  /** Bumped per sent invite, so the picker starts fresh (and leaves custom dates). */
+  const [sentCount, setSentCount] = useState(0);
   const [isSending, setIsSending] = useState(false);
   // Inline rather than Alert, which is a no-op on React Native Web — routed
   // through Alert, none of these messages appeared in a browser at all.
@@ -86,6 +88,7 @@ export function ClientsSection({ ref, aside }: ClientsSectionProps) {
       await coachInviteApi.create(trimmed, periodInput(period));
       setEmail('');
       setPeriod(defaultPeriod());
+      setSentCount((count) => count + 1);
       void loadInvites();
     } catch (error) {
       setFormError(errorMessage(error));
@@ -138,22 +141,20 @@ export function ClientsSection({ ref, aside }: ClientsSectionProps) {
               </ThemedText>
             </Card>
           ) : (
-            <Card style={styles.listCard}>
-              <InsetPanel>
-                {preview.map((invite) => (
-                  <ClientListItem
-                    key={invite.id}
-                    clientId={invite.clientId ?? invite.client?.id ?? ''}
-                    name={invite.client?.name ?? invite.clientEmail}
-                    email={invite.client?.email ?? invite.clientEmail}
-                    avatarUrl={invite.client?.avatarUrl}
-                    subscriptionStatus={invite.subscriptionStatus}
-                    lastCheckInDate={invite.lastCheckInDate}
-                    attention={invite.attention}
-                  />
-                ))}
-              </InsetPanel>
-            </Card>
+            <View style={styles.list}>
+              {preview.map((invite) => (
+                <ClientListItem
+                  key={invite.id}
+                  clientId={invite.clientId ?? invite.client?.id ?? ''}
+                  name={invite.client?.name ?? invite.clientEmail}
+                  email={invite.client?.email ?? invite.clientEmail}
+                  avatarUrl={invite.client?.avatarUrl}
+                  subscriptionStatus={invite.subscriptionStatus}
+                  lastCheckInDate={invite.lastCheckInDate}
+                  attention={invite.attention}
+                />
+              ))}
+            </View>
           )}
         </Section>
       </View>
@@ -177,7 +178,7 @@ export function ClientsSection({ ref, aside }: ClientsSectionProps) {
               <Button label="Send" onPress={handleInvite} loading={isSending} />
             </View>
 
-            <SubscriptionPeriodPicker value={period} onChange={setPeriod} disabled={isSending} />
+            <SubscriptionPeriodPicker key={sentCount} value={period} onChange={setPeriod} disabled={isSending} />
 
             {formError ? (
               <View style={[styles.errorBanner, { backgroundColor: theme.dangerSoft }]}>
@@ -188,13 +189,13 @@ export function ClientsSection({ ref, aside }: ClientsSectionProps) {
             ) : null}
 
             {pending.length > 0 ? (
-              <InsetPanel>
+              <View style={[styles.pending, { borderTopColor: theme.border }]}>
+                <ThemedText type="meta">Waiting for a reply</ThemedText>
                 {pending.map((invite) => (
-                  <Row key={invite.id}>
+                  <View key={invite.id} style={styles.pendingRow}>
                     <ThemedText type="small" numberOfLines={1} style={styles.pendingEmail}>
                       {invite.clientEmail}
                     </ThemedText>
-                    <Chip label="Awaiting reply" tone="warning" />
                     <Button
                       label="Cancel"
                       variant="ghost"
@@ -204,9 +205,9 @@ export function ClientsSection({ ref, aside }: ClientsSectionProps) {
                       disabled={cancellingId !== null}
                       onPress={() => void handleCancelInvite(invite)}
                     />
-                  </Row>
+                  </View>
                 ))}
-              </InsetPanel>
+              </View>
             ) : null}
           </Card>
         </Section>
@@ -223,11 +224,11 @@ const styles = StyleSheet.create({
   emptyCard: {
     gap: Spacing.one,
   },
-  listCard: {
-    padding: Spacing.twoHalf,
+  list: {
+    gap: Spacing.two,
   },
   inviteCard: {
-    gap: Spacing.three,
+    gap: Spacing.twoHalf,
   },
   emailInput: {
     flex: 1,
@@ -246,6 +247,16 @@ const styles = StyleSheet.create({
     flexDirection: 'row',
     gap: Spacing.two,
     alignItems: 'center',
+  },
+  pending: {
+    borderTopWidth: 1,
+    paddingTop: Spacing.twoHalf,
+    gap: Spacing.one,
+  },
+  pendingRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: Spacing.two,
   },
   pendingEmail: {
     flex: 1,

@@ -43,10 +43,13 @@ export function SubscriptionSection({
   clientId,
   clientName,
   ref,
+  onChange,
 }: {
   clientId: string;
   clientName: string;
   ref?: Ref<RefreshHandle>;
+  /** After a period or payment changes, e.g. so the page can refresh its attention line. */
+  onChange?: () => void;
 }) {
   const theme = useTheme();
   const { user } = useAuth();
@@ -103,6 +106,7 @@ export function SubscriptionSection({
     try {
       await action();
       await load();
+      onChange?.();
     } catch (error) {
       setPaymentError(errorMessage(error));
     } finally {
@@ -166,6 +170,7 @@ export function SubscriptionSection({
       });
       setIsAdding(false);
       void load();
+      onChange?.();
     } catch (error) {
       setFormError(errorMessage(error));
     } finally {

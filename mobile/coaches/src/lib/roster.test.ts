@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 
 import type { CoachInvite } from '@/lib/api';
-import { attentionChip, attentionCount, lastCheckInLabel, sortByAttention } from '@/lib/roster';
+import { attentionCount, attentionLabels, lastCheckInLabel, sortByAttention } from '@/lib/roster';
 
 function client(id: string, attention: CoachInvite['attention']): CoachInvite {
   return {
@@ -34,10 +34,15 @@ describe('lastCheckInLabel', () => {
   });
 });
 
-describe('attentionChip', () => {
-  it('shows the first, most pressing reason', () => {
-    expect(attentionChip(['QUIET', 'RENEWAL_DUE'])).toEqual({ label: 'Gone quiet', tone: 'danger' });
-    expect(attentionChip([])).toBeNull();
+describe('attentionLabels', () => {
+  it('names every reason, most pressing first', () => {
+    expect(attentionLabels(['QUIET', 'PAYMENT_OVERDUE'])).toEqual(['Gone quiet', 'Payment overdue']);
+    expect(attentionLabels([])).toEqual([]);
+  });
+
+  it('adds a cancelled subscription, which the API does not list as a reason', () => {
+    expect(attentionLabels([], 'CANCELLED')).toEqual(['Subscription cancelled']);
+    expect(attentionLabels(['NO_PLAN'], 'ACTIVE')).toEqual(['No plan']);
   });
 });
 

@@ -1,22 +1,28 @@
-import type { ChipTone } from '@coachos/theme';
-
 import type { AttentionReason, CoachInvite } from '@/lib/api';
 import { daysBetween } from '@/lib/dates';
 
-/** How the roster names each reason a client may need the coach. */
-const ATTENTION_CHIPS: Record<AttentionReason, { label: string; tone: ChipTone }> = {
-  PAYMENT_TO_CONFIRM: { label: 'Confirm payment', tone: 'partial' },
-  EXPIRED: { label: 'Expired', tone: 'warning' },
-  PAYMENT_OVERDUE: { label: 'Payment overdue', tone: 'danger' },
-  QUIET: { label: 'Gone quiet', tone: 'danger' },
-  NO_PLAN: { label: 'No plan', tone: 'partial' },
-  RENEWAL_DUE: { label: 'Renewal due', tone: 'warning' },
+/** How the client's page names each reason behind the roster's red dot. */
+const ATTENTION_LABELS: Record<AttentionReason, string> = {
+  PAYMENT_TO_CONFIRM: 'Confirm payment',
+  EXPIRED: 'Subscription expired',
+  PAYMENT_OVERDUE: 'Payment overdue',
+  QUIET: 'Gone quiet',
+  NO_PLAN: 'No plan',
+  RENEWAL_DUE: 'Renewal due',
 };
 
-/** The chip for a client's most pressing reason; null when all is well. The API sends them most pressing first. */
-export function attentionChip(reasons: readonly AttentionReason[]): { label: string; tone: ChipTone } | null {
-  const first = reasons[0];
-  return first ? ATTENTION_CHIPS[first] : null;
+/**
+ * Why a client gets the red dot, most pressing first (the API's order);
+ * empty when all is well. A cancelled subscription isn't an API reason, but
+ * still worth a look.
+ */
+export function attentionLabels(
+  reasons: readonly AttentionReason[],
+  subscriptionStatus: CoachInvite['subscriptionStatus'] = null,
+): string[] {
+  const labels = reasons.map((reason) => ATTENTION_LABELS[reason]);
+  if (subscriptionStatus === 'CANCELLED') labels.push('Subscription cancelled');
+  return labels;
 }
 
 /** "Checked in today", "… yesterday", "… 4 days ago", or "No check-ins yet". */

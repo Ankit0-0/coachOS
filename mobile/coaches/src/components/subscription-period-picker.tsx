@@ -1,20 +1,28 @@
+import { useState } from 'react';
 import { StyleSheet, View } from 'react-native';
 
 import { ThemedText } from '@/components/themed-text';
 import { Spacing } from '@/constants/theme';
 import { addMonths, isDateKey } from '@/lib/dates';
-import { defaultPeriod, periodError, presetOf, type PeriodDraft, type PeriodPreset } from '@/lib/subscription-period';
-import { SegmentedControl, TextField } from '@coachos/theme';
+import {
+  defaultPeriod,
+  periodError,
+  periodRangeLabel,
+  presetOf,
+  type PeriodDraft,
+  type PeriodPreset,
+} from '@/lib/subscription-period';
+import { Select, TextField } from '@coachos/theme';
 
-type Choice = `${PeriodPreset}` | 'open';
+type Choice = `${PeriodPreset}` | 'open' | 'custom';
 
-/** Short labels so five segments fit a phone; the full wording is read out. */
-const CHOICES: { value: Choice; label: string; accessibilityLabel: string }[] = [
-  { value: '1', label: '1 mo', accessibilityLabel: '1 month' },
-  { value: '3', label: '3 mo', accessibilityLabel: '3 months' },
-  { value: '6', label: '6 mo', accessibilityLabel: '6 months' },
-  { value: '12', label: '12 mo', accessibilityLabel: '12 months' },
-  { value: 'open', label: 'Ongoing', accessibilityLabel: 'No fixed period' },
+const CHOICES: { value: Choice; label: string }[] = [
+  { value: '1', label: '1 month' },
+  { value: '3', label: '3 months' },
+  { value: '6', label: '6 months' },
+  { value: '12', label: '12 months' },
+  { value: 'open', label: 'Ongoing' },
+  { value: 'custom', label: 'Custom dates' },
 ];
 
 type SubscriptionPeriodPickerProps = {
@@ -25,45 +33,46 @@ type SubscriptionPeriodPickerProps = {
 
 /**
  * The first subscription period, when inviting or accepting a request.
- * Prefilled (today, three months out), so the common case is untouched; a
- * length sets the end from the start, and either date can be typed.
+ * Prefilled (today, three months out), so the common case is untouched. A
+ * length runs from the start; "Custom dates" opens both dates for typing.
  */
 export function SubscriptionPeriodPicker({ value, onChange, disabled }: SubscriptionPeriodPickerProps) {
   const preset = presetOf(value);
+  // Custom stays chosen even when the typed dates happen to match a length.
+  const [isCustom, setIsCustom] = useState(preset === null);
   const error = periodError(value);
+  const choice: Choice = isCustom || preset === null ? 'custom' : preset === 'open' ? 'open' : `${preset}`;
 
-  const choose = (choice: Choice) => {
-    if (choice === 'open') return onChange(null);
+  const choose = (next: Choice) => {
+    setIsCustom(next === 'custom');
+    if (next === 'custom') {
+      if (value === null) onChange(defaultPeriod());
+      return;
+    }
+    if (next === 'open') return onChange(null);
     const start = value && isDateKey(value.start) ? value.start : defaultPeriod().start;
-    onChange({ start, end: addMonths(start, Number(choice)) });
-  };
-
-  // Moving the start keeps a chosen length; with custom dates the end stays put.
-  const setStart = (start: string) => {
-    if (!value) return;
-    const keepLength = typeof preset === 'number' && isDateKey(start);
-    onChange({ start, end: keepLength ? addMonths(start, preset) : value.end });
+    onChange({ start, end: addMonths(start, Number(next)) });
   };
 
   return (
     <View style={styles.block}>
-      <ThemedText type="label" themeColor="textSecondary">
-        Subscription
-      </ThemedText>
-      <SegmentedControl
+      <Select
+        label="Subscription"
         options={CHOICES}
-        value={preset === null ? null : preset === 'open' ? 'open' : `${preset}`}
+        value={choice}
         onChange={choose}
         disabled={disabled}
         accessibilityLabel="Subscription length"
       />
-      {value ? (
+      {value === null ? (
+        <ThemedText type="meta">No end date. Add a period later from the client&apos;s page.</ThemedText>
+      ) : choice === 'custom' ? (
         <View style={styles.dates}>
           <View style={styles.date}>
             <ThemedText type="meta">Starts</ThemedText>
             <TextField
               value={value.start}
-              onChangeText={setStart}
+              onChangeText={(start) => onChange({ start, end: value.end })}
               placeholder="YYYY-MM-DD"
               autoCapitalize="none"
               autoCorrect={false}
@@ -86,7 +95,7 @@ export function SubscriptionPeriodPicker({ value, onChange, disabled }: Subscrip
           </View>
         </View>
       ) : (
-        <ThemedText type="meta">No end date. You can add a period later from the client&apos;s page.</ThemedText>
+        <ThemedText type="meta">{periodRangeLabel(value)}</ThemedText>
       )}
       {error ? (
         <ThemedText type="small" themeColor="danger" accessibilityLiveRegion="polite">

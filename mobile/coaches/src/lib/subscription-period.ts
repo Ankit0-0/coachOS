@@ -1,5 +1,5 @@
 import type { SubscriptionPeriodInput } from '@/lib/api';
-import { addMonths, formatDateKey, isDateKey } from '@/lib/dates';
+import { addMonths, formatDateKey, isDateKey, shortDateLabel } from '@/lib/dates';
 
 /** Start and end as the coach typed them. Null is an open-ended relationship. */
 export type PeriodDraft = { start: string; end: string } | null;
@@ -34,4 +34,10 @@ export function periodError(draft: PeriodDraft, today: string = formatDateKey(ne
 /** The request body fields for a valid draft. */
 export function periodInput(draft: PeriodDraft): SubscriptionPeriodInput | null {
   return draft === null ? null : { subscriptionStartDate: draft.start, subscriptionEndDate: draft.end };
+}
+
+/** "12 Dec 2026 – 12 Mar 2027", for valid dates. */
+export function periodRangeLabel(period: { start: string; end: string }): string {
+  const label = (key: string) => `${shortDateLabel(key)} ${key.slice(0, 4)}`;
+  return `${label(period.start)} – ${label(period.end)}`;
 }
