@@ -5,9 +5,9 @@ export type WeightRangeKey = 'week' | 'month' | 'quarter' | 'year' | 'month-by-m
 export const WEIGHT_RANGES: { key: WeightRangeKey; label: string }[] = [
   { key: 'week', label: '1 week' },
   { key: 'month', label: '1 month' },
-  { key: 'quarter', label: '3 mo' },
+  { key: 'quarter', label: '3 months' },
   { key: 'year', label: '1 year' },
-  { key: 'month-by-month', label: 'Monthly' },
+  { key: 'month-by-month', label: 'By month' },
 ];
 
 export const DEFAULT_WEIGHT_RANGE: WeightRangeKey = 'month';

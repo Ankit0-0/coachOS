@@ -40,7 +40,7 @@ export function HistoryScreen() {
   const [dietCheckIns, setDietCheckIns] = useState<CheckIn[]>([]);
   /** Every weigh-in in the chart's selected range. */
   const [weights, setWeights] = useState<WeightEntry[]>([]);
-  /** Today's saved weigh-in, if any. Kept apart: a past month under "Monthly" leaves it out of `weights`. */
+  /** Today's saved weigh-in, if any. Kept apart: a past month under "By month" leaves it out of `weights`. */
   const [todayEntry, setTodayEntry] = useState<WeightEntry | undefined>(undefined);
   const [weightRange, setWeightRange] = useState<WeightRangeKey>(DEFAULT_WEIGHT_RANGE);
   const [isLoadingWeights, setIsLoadingWeights] = useState(true);
@@ -49,7 +49,7 @@ export function HistoryScreen() {
   const month = monthRange(viewedMonth.year, viewedMonth.month);
   const isAtCurrentMonth =
     viewedMonth.year === now.getFullYear() && viewedMonth.month === now.getMonth();
-  /** The chart's month under "Monthly", paged apart from the activity calendar. */
+  /** The chart's month under "By month", paged apart from the activity calendar. */
   const [chartMonth, setChartMonth] = useState<CalendarMonth>({ year: now.getFullYear(), month: now.getMonth() });
   const chartMonthLabel = monthRange(chartMonth.year, chartMonth.month).monthYearLabel;
   const isChartAtCurrentMonth = chartMonth.year === now.getFullYear() && chartMonth.month === now.getMonth();

@@ -111,7 +111,7 @@ export function ClientDetailScreen({ clientId, name, email }: ClientDetailScreen
   const now = new Date();
   const [viewedMonth, setViewedMonth] = useState({ year: now.getFullYear(), month: now.getMonth() });
   const month = monthRange(viewedMonth.year, viewedMonth.month);
-  /** The chart's month under "Monthly", paged apart from the activity calendar. */
+  /** The chart's month under "By month", paged apart from the activity calendar. */
   const [chartMonth, setChartMonth] = useState<CalendarMonth>({ year: now.getFullYear(), month: now.getMonth() });
   const chartMonthLabel = monthRange(chartMonth.year, chartMonth.month).monthYearLabel;
   const isChartAtCurrentMonth = chartMonth.year === now.getFullYear() && chartMonth.month === now.getMonth();

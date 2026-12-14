@@ -346,8 +346,9 @@ a launch step is done.
 - My coach: subscription, Pay with UPI, "I've paid", receipts, WhatsApp.
 - Explore coaches and send a request to join one.
 
-**Both apps:** push notifications and local reminders, light and dark
-themes, account deletion, Sentry, web builds.
+**Both apps:** weight trend over a range or month by month, push
+notifications and local reminders, light and dark themes, account
+deletion, Sentry, web builds.
 
 **Admin website:** coach approval, starter plans, the exercise and diet
 library, early-access signups.
