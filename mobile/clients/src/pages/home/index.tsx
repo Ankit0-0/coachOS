@@ -18,14 +18,18 @@ import { useOnboardingStatus } from '@/hooks/use-onboarding-status';
 import { useTodaySchedule } from '@/hooks/use-schedule';
 import { useRefresh } from '@/hooks/use-refresh';
 import { useTheme } from '@/hooks/use-theme';
-import { trackingApi, type WeightEntry } from '@/lib/api';
-import { longDateLabel, todayKey } from '@/lib/dates';
+import { sessionApi, trackingApi, type SessionOccurrence, type WeightEntry } from '@/lib/api';
+import { addDays, longDateLabel, todayKey } from '@/lib/dates';
 import { pickAndUploadImage } from '@/lib/image-upload';
 import { cyclePositionLabel, dietDayOf, parseDietContent, parseWorkoutContent, workoutDayOf } from '@/lib/plan-content';
 import { formatCalories, formatDuration } from '@/lib/plan-units';
 import { useOpenPhotoViewer } from '@/lib/photo-viewer';
+import { nextOccurrence, nextSessionLabel } from '@/lib/sessions';
 import { parseWeightInput } from '@/lib/weight';
-import { IconTile, TextField } from '@coachos/theme';
+import { IconTile, ListRow, TextField } from '@coachos/theme';
+
+/** How far ahead Home looks for the next session. */
+const NEXT_SESSION_DAYS = 60;
 
 export function HomeScreen() {
   const theme = useTheme();
@@ -57,6 +61,8 @@ export function HomeScreen() {
   const [weightValue, setWeightValue] = useState<string | null>(null);
   const [isSaving, setIsSaving] = useState(false);
   const [savedMessage, setSavedMessage] = useState<string | null>(null);
+  /** The soonest session the coach has booked, or null: then Today shows nothing for it. */
+  const [nextSession, setNextSession] = useState<SessionOccurrence | null>(null);
 
   /** Today's ticked items for each plan, so both cards draw the same ring. */
   const loadTodayProgress = useCallback(async () => {
@@ -87,13 +93,23 @@ export function HomeScreen() {
     }
   }, []);
 
+  const loadNextSession = useCallback(async () => {
+    try {
+      const today = todayKey();
+      setNextSession(nextOccurrence(await sessionApi.list(today, addDays(today, NEXT_SESSION_DAYS)), new Date()));
+    } catch {
+      // Secondary: Today still shows the plans without it.
+    }
+  }, []);
+
   // Refetched on focus so the rings reflect what was ticked on the plan screens,
   // and today's update reflects a weigh-in logged from History.
   useFocusEffect(
     useCallback(() => {
       void loadTodayProgress();
       void loadTodayUpdate();
-    }, [loadTodayProgress, loadTodayUpdate]),
+      void loadNextSession();
+    }, [loadTodayProgress, loadTodayUpdate, loadNextSession]),
   );
 
   const { isRefreshing, refresh } = useRefresh(
@@ -102,6 +118,7 @@ export function HomeScreen() {
     schedule.reload,
     loadTodayProgress,
     loadTodayUpdate,
+    loadNextSession,
   );
 
   const shownWeight = weightValue ?? (todayEntry ? String(todayEntry.weightKg) : '');
@@ -252,6 +269,15 @@ export function HomeScreen() {
       </View>
 
       <Section title="Today">
+        {nextSession ? (
+          <Card padded={false} style={styles.nextSession}>
+            <ListRow
+              label="Next session"
+              description={nextSessionLabel(nextSession, new Date())}
+              onPress={() => router.push('/schedule')}
+            />
+          </Card>
+        ) : null}
         {tracking.isLoading || schedule.isLoading ? (
           <ActivityIndicator color={theme.textMuted} />
         ) : planCards.length > 0 ? (
@@ -384,6 +410,10 @@ const styles = StyleSheet.create({
   },
   cards: {
     gap: Spacing.three,
+  },
+  // Clips the row's pressed tint to the card's corners.
+  nextSession: {
+    overflow: 'hidden',
   },
   updateCard: {
     gap: Spacing.three,

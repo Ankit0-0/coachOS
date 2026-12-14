@@ -10,12 +10,15 @@ type MonthNavigatorProps = {
   onPrevious: () => void;
   onNext: () => void;
   /** True on the current month, where there is no future data to page into. */
-  isAtCurrentMonth: boolean;
+  isAtCurrentMonth?: boolean;
+  /** False stops paging forward. A schedule pages ahead freely, so it defaults to true. */
+  canGoNext?: boolean;
 };
 
-/** Previous / next stepper over the month the activity calendar is showing. */
-export function MonthNavigator({ label, onPrevious, onNext, isAtCurrentMonth }: MonthNavigatorProps) {
+/** Previous / next stepper over the month a calendar is showing. */
+export function MonthNavigator({ label, onPrevious, onNext, isAtCurrentMonth = false, canGoNext = true }: MonthNavigatorProps) {
   const theme = useTheme();
+  const nextDisabled = isAtCurrentMonth || !canGoNext;
   const step = (pressed: boolean) => [
     styles.step,
     { borderColor: theme.border, backgroundColor: pressed ? theme.surfaceInset : theme.surface },
@@ -41,10 +44,10 @@ export function MonthNavigator({ label, onPrevious, onNext, isAtCurrentMonth }: 
       <Pressable
         accessibilityRole="button"
         accessibilityLabel="Next month"
-        aria-disabled={isAtCurrentMonth}
+        aria-disabled={nextDisabled}
         onPress={onNext}
-        disabled={isAtCurrentMonth}
-        style={({ pressed }) => [...step(pressed && !isAtCurrentMonth), isAtCurrentMonth && styles.disabled]}>
+        disabled={nextDisabled}
+        style={({ pressed }) => [...step(pressed && !nextDisabled), nextDisabled && styles.disabled]}>
         <SymbolView
           name={{ ios: 'chevron.right', android: 'chevron_right', web: 'chevron_right' }}
           size={16}

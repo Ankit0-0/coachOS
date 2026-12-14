@@ -27,9 +27,9 @@ scripts/               seed.ts, seed-demo.ts, create-admin.ts, library-data.ts, 
 tests/                 *.test.ts + helpers.ts
 ```
 
-Features: `account`, `admin`, `auth`, `call`, `client`, `early-access`,
+Features: `account`, `admin`, `auth`, `client`, `early-access`,
 `explore`, `invite`, `library`, `notification`, `plan`, `profile`,
-`subscription`, `tracking`, `upload`.
+`session`, `subscription`, `tracking`, `upload`.
 
 ## 2. Feature module contract
 
@@ -118,11 +118,11 @@ or validation detail in the body. It goes to the log.
 
 | Status | Use for | Thrown codes that map here |
 |---|---|---|
-| 400 | Body or query failed Zod; input is well formed but invalid | `PERIOD_ENDED`, `INVALID_DATE_RANGE`, `CONTENT_TYPE_MISMATCH` |
+| 400 | Body or query failed Zod; input is well formed but invalid | `PERIOD_ENDED`, `INVALID_DATE_RANGE`, `CONTENT_TYPE_MISMATCH`, `INVALID_SESSION_TIME`, `WINDOW_TOO_WIDE` |
 | 401 | No token, bad token, wrong credentials | `INVALID_CREDENTIALS` (unknown email and wrong password alike), `INVALID_GOOGLE_TOKEN`, `INVALID_APPLE_TOKEN` |
 | 403 | Authenticated, but not allowed | wrong role (from `requireRole`), `FORBIDDEN`, `NOT_YOUR_CLIENT`, `FORBIDDEN_KEY`, `ADMIN_ACCOUNT` |
 | 404 | The resource doesn't exist | `*_NOT_FOUND` |
-| 409 | Conflicts with current state | `INVALID_STATUS`, `PLAN_IN_USE`, `PLAN_LIMIT_REACHED`, `NAME_TAKEN`, `INVITE_ALREADY_EXISTS`, `ASSIGNMENT_NOT_ACTIVE`, `NO_FEE`, `NOTHING_TO_PAY` |
+| 409 | Conflicts with current state | `INVALID_STATUS`, `PLAN_IN_USE`, `PLAN_LIMIT_REACHED`, `NAME_TAKEN`, `INVITE_ALREADY_EXISTS`, `ASSIGNMENT_NOT_ACTIVE`, `NO_FEE`, `NOTHING_TO_PAY`, `SESSION_OVERLAP`, `SESSION_HAS_HISTORY` |
 | 410 | Existed but can no longer be used | `INVITE_PERIOD_ENDED` |
 | 423 | The coach is not approved yet. Use the `COACH_NOT_APPROVED_STATUS` constant | `COACH_NOT_APPROVED` |
 | 429 | Rate limited (express-rate-limit sends it) | — |
@@ -214,6 +214,11 @@ Fixed rules:
   deleting a plan, refuse if any assignment exists, in any status. (Known
   bug: `deletePlan` and `deleteDefaultPlan` check only `ACTIVE`; see the
   root Status. Don't copy that pattern.)
+- **Coach sessions** end, they aren't deleted, once one has started: set
+  `cancelledAt` (`POST /coach/sessions/:id/end`). `deleteSession` refuses
+  with `SESSION_HAS_HISTORY`. Occurrences are never stored: they are
+  expanded from the rule and its `SessionException` rows by the pure
+  `features/session/expand.ts`.
 - **Account deletion** (`features/account/service.ts`) is the only path
   that hard-deletes a person's rows. It runs in one transaction and then
   deletes their S3 objects (`deleteUserObjects`). A new model holding user

@@ -80,9 +80,9 @@ model User {
   coachSubscriptions  Subscription[] @relation("CoachSubscriptions")
   clientSubscriptions Subscription[] @relation("ClientSubscriptions")
 
-  /// Calls a coach booked, and the ones booked with this client.
-  coachCalls  ScheduledCall[] @relation("CoachCalls")
-  clientCalls ScheduledCall[] @relation("ClientCalls")
+  /// Sessions a coach runs, and the ones this client is on.
+  coachSessions      CoachSession[]    @relation("CoachSessions")
+  sessionAttendances SessionAttendee[] @relation("ClientSessions")
 
   passwordResetTokens PasswordResetToken[]
   pushTokens          PushToken[]
@@ -485,23 +485,96 @@ model DietItem {
   @@index([createdById])
 }
 
-/// A call a coach booked with a client. Kept here; the coach app hands it to
-/// Google Calendar through a prefilled link, so the server never touches Google.
-model ScheduledCall {
+enum SessionRecurrence {
+  NONE // a single session on startDate
+  WEEKLY // repeats on daysOfWeek, from startDate until endDate (or forever)
+}
+
+/// A coaching session: a one-off call, or a class that repeats weekly.
+/// Stored as a rule, not as rows per occurrence — the server expands it for a
+/// requested window. Occurrence-level changes live in SessionException.
+model CoachSession {
   id String @id @default(cuid())
 
   coachId String
-  coach   User   @relation("CoachCalls", fields: [coachId], references: [id], onDelete: Cascade)
+  coach   User   @relation("CoachSessions", fields: [coachId], references: [id], onDelete: Cascade)
+
+  /// What the coach calls it: "Morning strength", "1:1 with Rahul".
+  title String
+
+  recurrence SessionRecurrence @default(NONE)
+
+  /// 0 = Sunday … 6 = Saturday. Empty for NONE, 1–7 entries for WEEKLY.
+  daysOfWeek Int[] @default([])
+
+  /// First calendar date the session can land on (a date key, not an instant).
+  startDate DateTime  @db.Date
+  /// Last date it can land on. Null means open-ended.
+  endDate   DateTime? @db.Date
+
+  /// Minutes from local midnight in `timeZone`: 8:00 am is 480.
+  startMinute     Int
+  durationMinutes Int @default(60)
+
+  /// IANA zone the wall-clock time is written in, e.g. "Asia/Kolkata".
+  /// Stored so an 8 am class stays 8 am for the coach wherever they are.
+  timeZone String
+
+  /// Set when the coach ends a recurring session early; occurrences on or
+  /// after this date stop appearing. Kept rather than deleted so past
+  /// occurrences still resolve.
+  cancelledAt DateTime?
+
+  /// Placeholder for Google Calendar sync. Nothing writes these yet.
+  googleCalendarId String?
+  googleEventId    String?
+  googleSyncedAt   DateTime?
+
+  attendees  SessionAttendee[]
+  exceptions SessionException[]
+
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  @@index([coachId, startDate])
+}
+
+/// A client on a session. Every occurrence of the session is theirs.
+model SessionAttendee {
+  id String @id @default(cuid())
+
+  sessionId String
+  session   CoachSession @relation(fields: [sessionId], references: [id], onDelete: Cascade)
 
   clientId String
-  client   User   @relation("ClientCalls", fields: [clientId], references: [id], onDelete: Cascade)
-
-  /// An instant, not a date key: the app turns the coach's local day and time into UTC.
-  startsAt        DateTime
-  durationMinutes Int      @default(30)
+  client   User   @relation("ClientSessions", fields: [clientId], references: [id], onDelete: Cascade)
 
   createdAt DateTime @default(now())
 
-  @@index([coachId, startsAt])
+  @@unique([sessionId, clientId])
   @@index([clientId])
+}
+
+/// One occurrence that differs from the rule: skipped, moved, or re-timed.
+model SessionException {
+  id String @id @default(cuid())
+
+  sessionId String
+  session   CoachSession @relation(fields: [sessionId], references: [id], onDelete: Cascade)
+
+  /// The date the rule would have produced this occurrence on.
+  originalDate DateTime @db.Date
+
+  /// True when the coach cancelled just this one. The override fields are
+  /// then ignored.
+  isCancelled Boolean @default(false)
+
+  /// Set only when the coach moved or re-timed this one occurrence.
+  overrideDate     DateTime? @db.Date
+  overrideMinute   Int?
+  overrideDuration Int?
+
+  createdAt DateTime @default(now())
+
+  @@unique([sessionId, originalDate])
 }

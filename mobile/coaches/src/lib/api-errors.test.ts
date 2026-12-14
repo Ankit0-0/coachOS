@@ -16,7 +16,9 @@ const CONTEXTS: ApiErrorContext[] = [
   'resetPassword',
   'googleSignIn',
   'appleSignIn',
-  'scheduleCall',
+  'createSession',
+  'editSession',
+  'deleteSession',
   'session',
 ];
 
@@ -43,11 +45,29 @@ describe('messageForStatus', () => {
     expect(messageForStatus(0, 'login')).toBe(CONNECTION_MESSAGE);
   });
 
-  it('says why booking a call failed, and keeps the expired-session copy there', () => {
-    const context = contextForRequest('POST', '/coach/calls');
-    expect(context).toBe('scheduleCall');
-    expect(messageForStatus(400, context)).toBe('That time has already passed. Pick a later one.');
-    expect(messageForStatus(401, context)).toBe('Your session has expired. Please sign in again.');
+  it('recognises the session endpoints, ids and all', () => {
+    expect(contextForRequest('POST', '/coach/sessions')).toBe('createSession');
+    expect(contextForRequest('PATCH', '/coach/sessions/abc')).toBe('editSession');
+    expect(contextForRequest('POST', '/coach/sessions/abc/end')).toBe('editSession');
+    expect(contextForRequest('POST', '/coach/sessions/abc/occurrences/2026-12-15/cancel')).toBe('editSession');
+    expect(contextForRequest('PATCH', '/coach/sessions/abc/occurrences/2026-12-15')).toBe('editSession');
+    expect(contextForRequest('DELETE', '/coach/sessions/abc')).toBe('deleteSession');
+    expect(contextForRequest('GET', '/coach/sessions?from=2026-12-01&to=2026-12-31')).toBe('session');
+  });
+
+  it('says why saving a session failed: a clash, approval, or the details', () => {
+    for (const context of ['createSession', 'editSession'] as const) {
+      expect(messageForStatus(409, context)).toBe('That time clashes with another of your sessions. Pick a different slot.');
+      expect(messageForStatus(423, context)).toContain('awaiting approval');
+      expect(messageForStatus(403, context)).toBe('You can only add clients you coach right now.');
+      expect(messageForStatus(400, context)).toContain('a time that hasn’t passed');
+      expect(messageForStatus(401, context)).toBe('Your session has expired. Please sign in again.');
+    }
+  });
+
+  it('explains that a session with history is ended, not deleted', () => {
+    expect(messageForStatus(409, 'deleteSession')).toContain('End the series instead');
+    expect(messageForStatus(423, 'deleteSession')).toContain('awaiting approval');
   });
 
   it('falls back to the generic line for an unmapped status', () => {
@@ -56,7 +76,7 @@ describe('messageForStatus', () => {
 
   it('never puts a status code in user-facing text', () => {
     for (const context of CONTEXTS) {
-      for (const status of [0, 302, 400, 401, 403, 404, 409, 418, 422, 429, 500, 503, 599]) {
+      for (const status of [0, 302, 400, 401, 403, 404, 409, 418, 422, 423, 429, 500, 503, 599]) {
         const message = messageForStatus(status, context);
         expect(message, `${status} / ${context}`).not.toContain(String(status));
         expect(message.trim()).not.toBe('');

@@ -334,8 +334,11 @@ a launch step is done.
   exercise.
 - Subscription periods with fees paid by UPI: mark paid, confirm or reject
   the client's "I've paid", and share receipts.
-- Calendar: book a call with a client (who, day, time), then save it to
-  Google Calendar from a prefilled link. No Google sign-in.
+- Calendar: a month view of one-off calls and weekly classes with one or
+  more clients. Cancel or move a single class, edit or end the series.
+  Each session saves to Google Calendar from a prefilled link. Automatic
+  Google sync is a stub (`features/session/google-sync.ts`, off behind
+  `GOOGLE_CALENDAR_ENABLED`).
 - Desktop layouts on web.
 
 **Client app**
@@ -343,6 +346,8 @@ a launch step is done.
 - Today's workout (weight and reps per set, last session's numbers,
   comments) and today's meals.
 - History calendar, weight log, progress photos.
+- Schedule: the classes and calls the coach booked with them, read-only,
+  and the next one on Home.
 - My coach: subscription, Pay with UPI, "I've paid", receipts, WhatsApp.
 - Explore coaches and send a request to join one.
 
@@ -379,6 +384,9 @@ a secret: see `docs/store-release.md` and `docs/web-apps-deploy.md`.
 - Post the launch series once coachfolio.in and its form are live.
 
 **Code**
+- `/v1/coach/calls` is a legacy shim over coach sessions for builds made
+  before recurring sessions (`legacyCoachCallRouter`). Remove it once no
+  such build is installed.
 - **Bug, data loss:** `deletePlan` (`backend/src/features/plan/service.ts`)
   and `deleteDefaultPlan` (`backend/src/features/admin/service.ts`) refuse
   only when an `ACTIVE` assignment exists. Deleting a plan with only

@@ -1,6 +1,16 @@
 import { describe, expect, it } from 'vitest';
 
-import { callWhenLabel, clockLabel, dayOptions, googleCalendarUrl, startsAtFor, timeSlots } from '@/lib/calls';
+import {
+  clockLabel,
+  dayOptions,
+  durationOptions,
+  endDateOptions,
+  googleCalendarUrl,
+  minuteOfTime,
+  timeOfMinute,
+  timeSlots,
+  withOption,
+} from '@/lib/calls';
 
 // Tests run with TZ=Asia/Kolkata (vitest.config.mts): local times below are IST.
 
@@ -40,17 +50,37 @@ describe('dayOptions', () => {
   });
 });
 
-describe('startsAtFor', () => {
-  it('turns a local day and time into the UTC instant', () => {
-    expect(startsAtFor('2026-12-13', '08:00')).toBe('2026-12-13T02:30:00.000Z');
+describe('minuteOfTime and timeOfMinute', () => {
+  it('convert between a time slot and minutes from midnight', () => {
+    expect(minuteOfTime('08:00')).toBe(480);
+    expect(minuteOfTime('22:30')).toBe(1350);
+    expect(timeOfMinute(480)).toBe('08:00');
+    expect(timeOfMinute(5)).toBe('00:05');
   });
 });
 
-describe('callWhenLabel', () => {
-  it('names the day relative to now, then the local time', () => {
-    const now = new Date(2026, 11, 12, 9, 0);
-    expect(callWhenLabel('2026-12-13T02:30:00.000Z', now)).toBe('Tomorrow, 8:00 am');
-    expect(callWhenLabel('2026-12-20T13:00:00.000Z', now)).toBe('Sun 20 Dec, 6:30 pm');
+describe('withOption', () => {
+  it('adds the current choice only when the list lacks it', () => {
+    const options = [{ value: '08:00', label: '8:00 am' }];
+    expect(withOption(options, '08:00', 'x')).toBe(options);
+    expect(withOption(options, '08:15', '8:15 am').map((option) => option.value)).toEqual(['08:15', '08:00']);
+  });
+});
+
+describe('durationOptions', () => {
+  it('offers 30, 45, 60 and 90 minutes', () => {
+    expect(durationOptions.map((option) => option.label)).toEqual(['30 min', '45 min', '1 hour', '1.5 hours']);
+  });
+});
+
+describe('endDateOptions', () => {
+  it('starts open-ended, then ends after whole weeks', () => {
+    const options = endDateOptions('2026-12-14', 2);
+    expect(options).toEqual([
+      { value: '', label: 'No end date' },
+      { value: '2026-12-20', label: 'Sun 20 Dec (1 week)' },
+      { value: '2026-12-27', label: 'Sun 27 Dec (2 weeks)' },
+    ]);
   });
 });
 

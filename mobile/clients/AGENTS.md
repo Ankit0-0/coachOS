@@ -76,9 +76,9 @@ src/
   byte-identical: `api-errors.ts`, `call.ts`, `confirm.ts`, `day-detail.ts`,
   `image-upload.ts`, `payment.ts`, `phone.ts`, `photo-viewer.ts`,
   `plan-units.ts`, `push-notifications.ts` (+ `.web.ts`), `reminders.ts`
-  (+ `.web.ts`), `sentry.ts`, `weight-range.ts`, `weight-summary.ts`,
-  `whatsapp.ts`, and their `*.test.ts`. A change to one is made to both in
-  the same PR. Check from the repo root:
+  (+ `.web.ts`), `sentry.ts`, `sessions.ts`, `weight-range.ts`,
+  `weight-summary.ts`, `whatsapp.ts`, and their `*.test.ts`. A change to
+  one is made to both in the same PR. Check from the repo root:
 
   ```bash
   for f in $(comm -12 <(ls mobile/coaches/src/lib) <(ls mobile/clients/src/lib)); do

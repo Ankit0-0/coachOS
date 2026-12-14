@@ -24,7 +24,10 @@ export type ApiErrorContext =
   | 'resetPassword'
   | 'googleSignIn'
   | 'appleSignIn'
-  | 'scheduleCall'
+  | 'createSession'
+  /** Editing, ending, or cancelling or moving one occurrence. */
+  | 'editSession'
+  | 'deleteSession'
   /** Any request made while signed in. */
   | 'session';
 
@@ -35,13 +38,25 @@ const CONTEXT_BY_ENDPOINT: Record<string, ApiErrorContext> = {
   'POST /auth/reset-password': 'resetPassword',
   'POST /auth/google': 'googleSignIn',
   'POST /auth/apple': 'appleSignIn',
-  'POST /coach/calls': 'scheduleCall',
+  'POST /coach/sessions': 'createSession',
 };
 
+/** Endpoints with an id in the path. */
+const CONTEXT_BY_PATTERN: [RegExp, ApiErrorContext][] = [
+  [/^PATCH \/coach\/sessions\/[^/]+(\/occurrences\/[^/]+)?$/, 'editSession'],
+  [/^POST \/coach\/sessions\/[^/]+\/(end|occurrences\/[^/]+\/cancel)$/, 'editSession'],
+  [/^DELETE \/coach\/sessions\/[^/]+$/, 'deleteSession'],
+];
+
 export function contextForRequest(method: string, path: string): ApiErrorContext {
-  const route = path.split('?')[0];
-  return CONTEXT_BY_ENDPOINT[`${method.toUpperCase()} ${route}`] ?? 'session';
+  const request = `${method.toUpperCase()} ${path.split('?')[0]}`;
+  return (
+    CONTEXT_BY_ENDPOINT[request] ?? CONTEXT_BY_PATTERN.find(([pattern]) => pattern.test(request))?.[1] ?? 'session'
+  );
 }
+
+const SESSION_NOT_APPROVED = 'Your account is still awaiting approval. You can schedule sessions once an admin approves it.';
+const SESSION_GONE = 'This session no longer exists. Pull down to refresh your calendar.';
 
 /** The copy for one status on one kind of request. Every status gets words; none gets its number. */
 export function messageForStatus(status: number, context: ApiErrorContext): string {
@@ -74,9 +89,19 @@ export function messageForStatus(status: number, context: ApiErrorContext): stri
       if (status === 401) return 'Apple sign-in didn’t go through. Please try again.';
       if (status === 503) return 'Apple sign-in isn’t available right now. Use your email and password instead.';
       break;
-    case 'scheduleCall':
-      if (status === 400) return 'That time has already passed. Pick a later one.';
-      if (status === 403) return 'You can only book calls with clients you coach right now.';
+    case 'createSession':
+    case 'editSession':
+      if (status === 400) return 'Check the details: a title, a time that hasn’t passed, and at least one day for a weekly session.';
+      if (status === 403) return 'You can only add clients you coach right now.';
+      if (status === 404) return SESSION_GONE;
+      if (status === 409) return 'That time clashes with another of your sessions. Pick a different slot.';
+      if (status === 423) return SESSION_NOT_APPROVED;
+      if (status === 401) return 'Your session has expired. Please sign in again.';
+      break;
+    case 'deleteSession':
+      if (status === 404) return SESSION_GONE;
+      if (status === 409) return 'This session has already started, so it can’t be deleted. End the series instead to keep its history.';
+      if (status === 423) return SESSION_NOT_APPROVED;
       if (status === 401) return 'Your session has expired. Please sign in again.';
       break;
     case 'session':

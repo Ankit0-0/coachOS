@@ -35,3 +35,36 @@ export function eachDate(from: DateKey, to: DateKey): DateKey[] {
   if (span < 0) return [];
   return Array.from({ length: span + 1 }, (_, offset) => addDays(from, offset));
 }
+
+/** Weekday of a date key, 0 = Sunday … 6 = Saturday. */
+export function weekdayOf(value: DateKey): number {
+  return parseDateKey(value).getUTCDay();
+}
+
+/**
+ * The instant at which `minuteOfDay` on calendar date `dateKey` occurs in
+ * `timeZone`. Two passes: the first offset is read at the guessed instant,
+ * the second at the corrected one, which settles DST changeovers.
+ */
+export function zonedTimeToUtc(dateKey: DateKey, minuteOfDay: number, timeZone: string): Date {
+  const [year, month, day] = dateKey.split("-").map(Number);
+  const guess = Date.UTC(year!, month! - 1, day!, Math.floor(minuteOfDay / 60), minuteOfDay % 60);
+
+  const offsetAt = (ms: number): number => {
+    const parts = new Intl.DateTimeFormat("en-US", {
+      timeZone,
+      hour12: false,
+      year: "numeric", month: "2-digit", day: "2-digit",
+      hour: "2-digit", minute: "2-digit", second: "2-digit",
+    })
+      .formatToParts(new Date(ms))
+      .reduce<Record<string, string>>((acc, part) => ({ ...acc, [part.type]: part.value }), {});
+    const asUtc = Date.UTC(
+      Number(parts.year), Number(parts.month) - 1, Number(parts.day),
+      parts.hour === "24" ? 0 : Number(parts.hour), Number(parts.minute), Number(parts.second),
+    );
+    return asUtc - ms;
+  };
+
+  return new Date(guess - offsetAt(guess - offsetAt(guess)));
+}
