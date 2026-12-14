@@ -20,7 +20,7 @@ import { useTheme } from '@/hooks/use-theme';
 import { useTrackingAssignments } from '@/hooks/use-assignments';
 import { useRefresh } from '@/hooks/use-refresh';
 import { scheduleApi, trackingApi, type CheckIn, type WeightEntry } from '@/lib/api';
-import { dayOfMonth, longDateLabel, monthRange, todayKey } from '@/lib/dates';
+import { dayOfMonth, longDateLabel, monthRange, shiftMonth, todayKey, type CalendarMonth } from '@/lib/dates';
 import { confirmDestructive } from '@/lib/confirm';
 import { pickAndUploadImage } from '@/lib/image-upload';
 import { useOpenPhotoViewer } from '@/lib/photo-viewer';
@@ -38,8 +38,10 @@ export function HistoryScreen() {
 
   const [workoutCheckIns, setWorkoutCheckIns] = useState<CheckIn[]>([]);
   const [dietCheckIns, setDietCheckIns] = useState<CheckIn[]>([]);
-  /** Every weigh-in in the chart's selected range, which always ends today. */
+  /** Every weigh-in in the chart's selected range. */
   const [weights, setWeights] = useState<WeightEntry[]>([]);
+  /** Today's saved weigh-in, if any. Kept apart: a past month under "Monthly" leaves it out of `weights`. */
+  const [todayEntry, setTodayEntry] = useState<WeightEntry | undefined>(undefined);
   const [weightRange, setWeightRange] = useState<WeightRangeKey>(DEFAULT_WEIGHT_RANGE);
   const [isLoadingWeights, setIsLoadingWeights] = useState(true);
   const now = new Date();
@@ -47,13 +49,13 @@ export function HistoryScreen() {
   const month = monthRange(viewedMonth.year, viewedMonth.month);
   const isAtCurrentMonth =
     viewedMonth.year === now.getFullYear() && viewedMonth.month === now.getMonth();
+  /** The chart's month under "Monthly", paged apart from the activity calendar. */
+  const [chartMonth, setChartMonth] = useState<CalendarMonth>({ year: now.getFullYear(), month: now.getMonth() });
+  const chartMonthLabel = monthRange(chartMonth.year, chartMonth.month).monthYearLabel;
+  const isChartAtCurrentMonth = chartMonth.year === now.getFullYear() && chartMonth.month === now.getMonth();
 
-  const stepMonth = (delta: number) =>
-    setViewedMonth((current) => {
-      // Date normalises an out-of-range month into the next/previous year.
-      const shifted = new Date(current.year, current.month + delta, 1);
-      return { year: shifted.getFullYear(), month: shifted.getMonth() };
-    });
+  const stepMonth = (delta: number) => setViewedMonth((current) => shiftMonth(current, delta));
+  const stepChartMonth = (delta: number) => setChartMonth((current) => shiftMonth(current, delta));
 
   const [weightInput, setWeightInput] = useState('');
   const [isLoggingWeight, setIsLoggingWeight] = useState(false);
@@ -108,10 +110,17 @@ export function HistoryScreen() {
   // still ends its range on the new today.
   const loadWeights = useCallback(async () => {
     const request = ++latestWeightRequest.current;
+    const range = weightRangeDates(weightRange, chartMonth);
+    const today = todayKey();
+    const rangeHasToday = range.from <= today && today <= range.to;
     try {
-      const rows = await trackingApi.listWeights(weightRangeDates(weightRange));
+      const [rows, todayRows] = await Promise.all([
+        trackingApi.listWeights(range),
+        rangeHasToday ? null : trackingApi.listWeights({ from: today, to: today }),
+      ]);
       if (request !== latestWeightRequest.current) return;
       setWeights(rows);
+      setTodayEntry((todayRows ?? rows).find((entry) => entry.date === today));
       setLoadError(null);
     } catch (error) {
       if (request !== latestWeightRequest.current) return;
@@ -119,7 +128,7 @@ export function HistoryScreen() {
     } finally {
       if (request === latestWeightRequest.current) setIsLoadingWeights(false);
     }
-  }, [weightRange]);
+  }, [weightRange, chartMonth]);
 
   // Reloads on focus, and whenever the viewed month or the chart's range changes.
   useFocusEffect(
@@ -144,9 +153,14 @@ export function HistoryScreen() {
     loadActivity,
     loadWeights,
   );
-  const chartRange = weightRangeDates(weightRange);
-  /** Today's saved weigh-in, if any. Every range ends today, so it is always in `weights`. */
-  const todayEntry = weights.find((entry) => entry.date === todayKey());
+  const chartRange = weightRangeDates(weightRange, chartMonth);
+  /** A saved weigh-in joins the chart only when its date is in the chart's range. */
+  const showOnChart = (entry: WeightEntry) =>
+    setWeights((current) =>
+      entry.date >= chartRange.from && entry.date <= chartRange.to
+        ? [...current.filter((row) => row.date !== entry.date), entry]
+        : current,
+    );
 
   const scheduleByDate = new Map<string, { workoutTotal: number; dietTotal: number; isRestDay: boolean; workoutIds: string[]; dietIds: string[] }>();
   for (const entry of schedule.entries) {
@@ -258,12 +272,13 @@ export function HistoryScreen() {
 
     const previous = todayEntry;
     setWeightMessage(null);
-    setWeights((current) => current.map((row) => (row.date === previous.date ? { ...row, photoUrl: null } : row)));
+    setTodayEntry({ ...previous, photoUrl: null });
     try {
       const entry = await trackingApi.saveWeight({ date: previous.date, weightKg: previous.weightKg, photoKey: null });
-      setWeights((current) => [...current.filter((row) => row.date !== entry.date), entry]);
+      setTodayEntry(entry);
+      showOnChart(entry);
     } catch (error) {
-      setWeights((current) => [...current.filter((row) => row.date !== previous.date), previous]);
+      setTodayEntry(previous);
       setWeightMessage(error instanceof Error ? error.message : 'Could not remove the photo. Please try again.');
     }
   };
@@ -290,7 +305,8 @@ export function HistoryScreen() {
       setPhotoUri(null);
       setPhotoKey(null);
       // On screen straight from the response; the reload after confirms it against the range.
-      setWeights((current) => [...current.filter((row) => row.date !== entry.date), entry]);
+      setTodayEntry(entry);
+      showOnChart(entry);
       void loadWeights();
       setWeightMessage('Saved today\u2019s weight.');
     } catch (error) {
@@ -338,6 +354,14 @@ export function HistoryScreen() {
         </View>
 
         <WeightRangeSelector value={weightRange} onChange={setWeightRange} />
+        {weightRange === 'month-by-month' ? (
+          <MonthNavigator
+            label={chartMonthLabel}
+            onPrevious={() => stepChartMonth(-1)}
+            onNext={() => stepChartMonth(1)}
+            isAtCurrentMonth={isChartAtCurrentMonth}
+          />
+        ) : null}
 
         <WeightChart entries={weights} from={chartRange.from} to={chartRange.to} />
 

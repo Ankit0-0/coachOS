@@ -9,7 +9,7 @@ type WeightRangeSelectorProps = {
 
 const OPTIONS = WEIGHT_RANGES.map((range) => ({ value: range.key, label: range.label }));
 
-/** 1 week / 1 month / 3 months / 1 year, above the weight chart. */
+/** 1 week / 1 month / 3 mo / 1 year / Monthly, above the weight chart. */
 export function WeightRangeSelector({ value, onChange }: WeightRangeSelectorProps) {
   return <SegmentedControl options={OPTIONS} value={value} onChange={onChange} accessibilityLabel="Weight range" />;
 }
