@@ -100,10 +100,11 @@ export async function createPresignedUpload(
   // script or an HTML file in the bucket.
   //
   // KNOWN LIMITATION: a presigned PUT cannot enforce a maximum object size.
-  // Size is capped in the apps before upload (~5MB). If that ever needs to be
-  // enforced server-side, the upgrade path is `createPresignedPost` with a
-  // `content-length-range` condition, which changes the client from a single
-  // PUT to a multipart POST — hence not done here.
+  // Size is capped in the apps before upload (~5MB for images, 10MB for an
+  // import). Where the server reads an object back, `getObjectBytes` checks
+  // its size first. Enforcing it at upload would mean `createPresignedPost`
+  // with a `content-length-range` condition, which changes the client from a
+  // single PUT to a multipart POST — hence not done here.
   const command = new PutObjectCommand({
     Bucket: config.bucket,
     Key: key,
@@ -133,6 +134,11 @@ export async function createPresignedUpload(
  */
 export function isOwnedKey(key: string, userId: string): boolean {
   return key.startsWith(`users/${userId}/`);
+}
+
+/** Whether a key names an image, for the fields the apps render as one. Documents are imports only. */
+export function isImageKey(key: string): boolean {
+  return /\.(jpg|png|webp)$/.test(key);
 }
 
 /**

@@ -2,7 +2,7 @@ import { Prisma, type CheckIn, type MealMacros, type WeightEntry } from "@prisma
 
 import { getLogger } from "../../config/logger.js";
 import { prisma } from "../../config/prisma.config.js";
-import { deleteObject, getSignedReadUrl, getSignedReadUrlMap, isOwnedKey } from "../upload/service.js";
+import { deleteObject, getSignedReadUrl, getSignedReadUrlMap, isImageKey, isOwnedKey } from "../upload/service.js";
 import { normalizePlanContent } from "../plan/content.js";
 import { cycleStartDate } from "../plan/schedule.js";
 import * as messages from "../notification/messages.js";
@@ -66,7 +66,7 @@ export async function serializeWeight(row: WeightEntry) {
  * before anything is stored against their record.
  */
 function assertOwnedKeys(keys: string[], userId: string) {
-  if (keys.some((key) => !isOwnedKey(key, userId))) throw new Error("FORBIDDEN_KEY");
+  if (keys.some((key) => !isOwnedKey(key, userId) || !isImageKey(key))) throw new Error("FORBIDDEN_KEY");
 }
 
 /**

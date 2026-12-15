@@ -167,6 +167,25 @@ describe("uploads", () => {
       },
     );
 
+    it.each([
+      ["application/pdf", "pdf"],
+      ["application/vnd.openxmlformats-officedocument.spreadsheetml.sheet", "xlsx"],
+      ["text/csv", "csv"],
+    ])("takes %s only as a plan import", async (contentType, extension) => {
+      const imported = await presign(coach, { contentType, purpose: "plan-import" });
+      expect(imported.status).toBe(201);
+      expect(imported.body.key).toMatch(new RegExp(`^users/${coach.id}/plan-import/[a-z0-9]+\\.${extension}$`));
+
+      for (const purpose of ["weight", "diet", "avatar", "exercise", "diet-item"]) {
+        expect((await presign(coach, { contentType, purpose })).status).toBe(400);
+      }
+    });
+
+    it("takes an image as a plan import too", async () => {
+      const res = await presign(coach, { contentType: "image/jpeg", purpose: "plan-import" });
+      expect(res.status).toBe(201);
+    });
+
     it("rejects an unknown purpose", async () => {
       const res = await presign(client, { contentType: "image/jpeg", purpose: "plan-attachment" });
       expect(res.status).toBe(400);
@@ -328,6 +347,20 @@ describe("uploads", () => {
         .send({ avatarKey: `users/${coach.id}/avatar/stolen.jpg` });
 
       expect(res.status).toBe(403);
+    });
+
+    it("keeps the caller's own documents out of image fields", async () => {
+      const avatar = await api
+        .patch("/v1/client/profile")
+        .set("Authorization", `Bearer ${client.token}`)
+        .send({ avatarKey: `users/${client.id}/plan-import/plan.pdf` });
+      expect(avatar.status).toBe(403);
+
+      const weight = await api
+        .post("/v1/tracking/weight")
+        .set("Authorization", `Bearer ${client.token}`)
+        .send({ date: "2026-09-12", weightKg: 70, photoKey: `users/${client.id}/weight/sheet.csv` });
+      expect(weight.status).toBe(403);
     });
 
     it("stores the caller's own avatar key and returns it as a signed avatarUrl", async () => {

@@ -343,6 +343,9 @@ a launch step is done.
   worked out from the meal text with the IFCT table (labelled an estimate)
   or typed by the coach. The client page shows a day's ring and lets the
   coach correct what a meal came to.
+- Plan import: a new plan can start from a PDF, photo, XLSX or CSV. The
+  builder opens filled in for the coach to check; nothing saves until they
+  press Save. Needs `AI_PROVIDER`.
 - Desktop layouts on web.
 
 **Client app**
@@ -375,7 +378,8 @@ and a demo seeder for store reviewer accounts
 `AI_PROVIDER` is set), the IFCT 2017 food composition lookup
 (`features/nutrition/food-table.ts`), and the nutrition routes (parse
 meals, photo estimate, day totals, coach corrections) that work without a
-model.
+model. Plan import (`features/plan-import/`) reads a coach's file into a
+draft and writes nothing.
 
 **CI and marketing:** GitHub Actions for every package. Eight launch posts
 with captions are in `marketing/social-posts/`.

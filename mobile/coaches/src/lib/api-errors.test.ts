@@ -19,6 +19,7 @@ const CONTEXTS: ApiErrorContext[] = [
   'createSession',
   'editSession',
   'deleteSession',
+  'planImport',
   'session',
 ];
 
@@ -68,6 +69,15 @@ describe('messageForStatus', () => {
   it('explains that a session with history is ended, not deleted', () => {
     expect(messageForStatus(409, 'deleteSession')).toContain('End the series instead');
     expect(messageForStatus(423, 'deleteSession')).toContain('awaiting approval');
+  });
+
+  it('points a coach back to the manual path when a plan import fails', () => {
+    const context = contextForRequest('POST', '/coach/plan-imports');
+    expect(context).toBe('planImport');
+    for (const status of [400, 404, 422, 503]) {
+      expect(messageForStatus(status, context), String(status)).toMatch(/by hand|again/);
+    }
+    expect(messageForStatus(423, context)).toContain('waiting for approval');
   });
 
   it('falls back to the generic line for an unmapped status', () => {

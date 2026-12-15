@@ -128,7 +128,7 @@ export function createOpenAiCompatibleProvider(config: OpenAiCompatibleConfig): 
       });
 
       // One deadline for the whole call, retry included.
-      const signal = AbortSignal.timeout(timeoutMs);
+      const signal = AbortSignal.timeout(request.timeoutMs ?? timeoutMs);
       const first = await attempt(model, body, signal, validate);
       if (first.ok) return { status: "ok", data: first.data };
       if (!first.retry || signal.aborted) return first.result;

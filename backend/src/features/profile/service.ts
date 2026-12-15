@@ -2,14 +2,14 @@ import type { ClientProfile, CoachProfile, DietPreference, User } from "@prisma/
 
 import { getLogger } from "../../config/logger.js";
 import { prisma } from "../../config/prisma.config.js";
-import { getSignedReadUrl, isOwnedKey } from "../upload/service.js";
+import { getSignedReadUrl, isImageKey, isOwnedKey } from "../upload/service.js";
 
 /**
  * Keys reach the server by way of the app, so the caller's own prefix is
  * re-checked before one is stored against their profile.
  */
 function assertOwnedKey(key: string | null | undefined, userId: string) {
-  if (key && !isOwnedKey(key, userId)) throw new Error("FORBIDDEN_KEY");
+  if (key && (!isOwnedKey(key, userId) || !isImageKey(key))) throw new Error("FORBIDDEN_KEY");
 }
 
 /** Async because `avatarKey` is resolved to a freshly signed URL on the way out. */

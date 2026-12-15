@@ -11,6 +11,8 @@ export type AiTextRequest = {
   /** Images as data the model can see, for a request that has any. */
   images?: { contentType: string; base64: string }[];
   maxOutputTokens?: number;
+  /** The whole call's deadline, retry included, when it needs longer than the provider's default. */
+  timeoutMs?: number;
 };
 
 export type AiResult<T> =

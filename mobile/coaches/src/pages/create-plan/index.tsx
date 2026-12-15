@@ -17,14 +17,19 @@ import { InlineNotice } from '@/components/ui/inline-notice';
 import { Radii, Spacing } from '@/constants/theme';
 import { useAuth } from '@/contexts/auth';
 import { useDesktopLayout, useTheme } from '@/hooks/use-theme';
+import { describeError } from '@/lib/api-errors';
+import { confirmDestructive } from '@/lib/confirm';
+import { pickAndUploadPlanFile } from '@/lib/document-upload';
 import {
   ApiError,
   nutritionApi,
   planApi,
+  planImportApi,
   type DietContent,
   type DietDayContent,
   type ParsedMeal,
   type Plan,
+  type PlanDraft,
   type PlanType,
   type WorkoutContent,
   type WorkoutDayContent,
@@ -46,7 +51,8 @@ import {
   type Macros,
   type MealItem,
 } from '@/lib/macros';
-import { TextField } from '@coachos/theme';
+import { daysFromDraft } from '@/lib/plan-import';
+import { Callout, TextField } from '@coachos/theme';
 
 /**
  * `id` is the plan-content id this row already had when it was loaded.
@@ -192,6 +198,13 @@ function macroFieldError(key: MacroKey): string {
 }
 
 /** Copy for a failed "Work out macros". The plan still saves without them. */
+const IMPORT_ICON = { ios: 'doc.text', android: 'description', web: 'description' } as const;
+
+const IMPORT_PROGRESS = {
+  uploading: 'Uploading your file…',
+  reading: 'Reading your plan. This can take up to a minute.',
+} as const;
+
 function workOutError(error: unknown): string {
   if (error instanceof ApiError && error.status === 429) {
     return 'You’ve worked out a lot of meals in the last hour. Try again later, or type the numbers in.';
@@ -238,6 +251,10 @@ export function CreatePlanScreen() {
   const [macroEdit, setMacroEdit] = useState<MacroEdit | null>(null);
   const [isWorkingOut, setIsWorkingOut] = useState(false);
   const [workOutNotice, setWorkOutNotice] = useState<string | null>(null);
+  const [importStage, setImportStage] = useState<keyof typeof IMPORT_PROGRESS | null>(null);
+  const [importNotice, setImportNotice] = useState<string | null>(null);
+  // Kept until the next import or type change: the notice above them closes itself.
+  const [importWarnings, setImportWarnings] = useState<string[]>([]);
   const [isDeleting, setIsDeleting] = useState(false);
   const [isConfirmingDelete, setIsConfirmingDelete] = useState(false);
   // Inline rather than Alert, which is a no-op on React Native Web — routed
@@ -454,6 +471,71 @@ export function CreatePlanScreen() {
     );
     setSelectedDay(target);
     setNotice(`Copied to day ${target + 1}.`);
+  };
+
+  // ---- import -------------------------------------------------------------
+
+  const chooseType = (next: PlanType) => {
+    if (next !== type) setImportWarnings([]);
+    setType(next);
+  };
+
+  /** The draft replaces the days. Text fields keep what was typed when the file says nothing. */
+  const applyDraft = (draft: PlanDraft) => {
+    const imported = daysFromDraft(draft, newRowId).map((candidate) => ({
+      ...candidate,
+      exercises: candidate.exercises.length > 0 ? candidate.exercises : [emptyExercise()],
+      meals: candidate.meals.length > 0 ? candidate.meals : [emptyMeal()],
+    }));
+    setType(draft.type);
+    if (draft.title) setTitle(draft.title);
+    if (draft.focus) setFocus(draft.focus);
+    if (draft.summary) setSummary(draft.summary);
+    if (draft.difficulty) setDifficulty(draft.difficulty);
+    setDays(imported.length > 0 ? imported : [emptyDay()]);
+    setSelectedDay(0);
+    setPendingLength(null);
+    setMacroEdit(null);
+    setPicking(null);
+    setWorkOutNotice(null);
+  };
+
+  const importFromFile = async () => {
+    if (importStage) return;
+    const importType = type;
+    if (days.some((candidate) => dayHasContent(candidate, importType))) {
+      const replace = await confirmDestructive({
+        title: 'Replace these days?',
+        message: 'The days in your file take the place of the ones filled in here.',
+        confirmLabel: 'Replace',
+      });
+      if (!replace) return;
+    }
+
+    setImportNotice(null);
+    setImportWarnings([]);
+    setFormError(null);
+    setNotice(null);
+
+    const upload = await pickAndUploadPlanFile(() => setImportStage('uploading'));
+    if (upload.status !== 'uploaded') {
+      setImportStage(null);
+      if (upload.status === 'error') setImportNotice(upload.message);
+      return;
+    }
+
+    setImportStage('reading');
+    try {
+      const draft = await planImportApi.read(upload.key, importType);
+      applyDraft(draft);
+      setImportNotice('Filled in from your file. Check it over — numbers may be wrong.');
+      setImportWarnings(draft.warnings);
+    } catch (error) {
+      // The copy for this route always leaves the manual path open.
+      setImportNotice(describeError(error));
+    } finally {
+      setImportStage(null);
+    }
   };
 
   // ---- saving -------------------------------------------------------------
@@ -791,7 +873,7 @@ export function CreatePlanScreen() {
               { borderColor: theme.border },
               type === 'WORKOUT' && { backgroundColor: theme.primary, borderColor: theme.primary },
             ]}
-            onPress={() => setType('WORKOUT')}>
+            onPress={() => chooseType('WORKOUT')}>
             <ThemedText type="smallBold" themeColor={type === 'WORKOUT' ? 'onPrimary' : 'textPrimary'}>
               Workout
             </ThemedText>
@@ -802,11 +884,46 @@ export function CreatePlanScreen() {
               { borderColor: theme.border },
               type === 'DIET' && { backgroundColor: theme.primary, borderColor: theme.primary },
             ]}
-            onPress={() => setType('DIET')}>
+            onPress={() => chooseType('DIET')}>
             <ThemedText type="smallBold" themeColor={type === 'DIET' ? 'onPrimary' : 'textPrimary'}>
               Diet
             </ThemedText>
           </Pressable>
+        </View>
+      ) : null}
+
+      {/* Import only starts a plan. Nothing saves until the coach presses Save. */}
+      {mode === 'create' ? (
+        <View style={styles.importBlock}>
+          <Button
+            label="Import from a file"
+            variant="secondary"
+            icon={IMPORT_ICON}
+            onPress={importFromFile}
+            loading={importStage !== null}
+            disabled={importStage !== null || isSaving}
+            fullWidth
+          />
+          <ThemedText type="meta" themeColor="textMuted" accessibilityLiveRegion="polite">
+            {importStage
+              ? IMPORT_PROGRESS[importStage]
+              : `A PDF, a photo, an Excel sheet (.xlsx) or a CSV of your ${type === 'WORKOUT' ? 'workout' : 'diet'} plan.`}
+          </ThemedText>
+          <InlineNotice message={importNotice} onDismiss={() => setImportNotice(null)} />
+          {importWarnings.length > 0 ? (
+            <Callout>
+              <View style={styles.importWarnings}>
+                <ThemedText type="smallBold" themeColor="calloutText">
+                  Check these from your file
+                </ThemedText>
+                {importWarnings.map((warning) => (
+                  <ThemedText key={warning} type="small" themeColor="calloutText">
+                    • {warning}
+                  </ThemedText>
+                ))}
+              </View>
+            </Callout>
+          ) : null}
         </View>
       ) : null}
 
@@ -1146,6 +1263,7 @@ export function CreatePlanScreen() {
                 label={mode === 'edit' ? 'Save changes' : 'Create plan'}
                 onPress={handleSave}
                 loading={isSaving}
+                disabled={importStage !== null}
                 fullWidth
               />
 
@@ -1250,6 +1368,12 @@ const styles = StyleSheet.create({
   typeRow: {
     flexDirection: 'row',
     gap: Spacing.two,
+  },
+  importBlock: {
+    gap: Spacing.two,
+  },
+  importWarnings: {
+    gap: Spacing.one,
   },
   typePill: {
     flex: 1,

@@ -413,10 +413,16 @@ export const coachingRequestApi = {
 // Image uploads
 // ---------------------------------------------------------------------------
 
-/** Must match the backend allowlist in features/upload/schemas.ts. */
-export type UploadContentType = 'image/jpeg' | 'image/png' | 'image/webp';
+/** Must match the backend allowlist in features/upload/schemas.ts. Documents are for a plan import only. */
+export type UploadContentType =
+  | 'image/jpeg'
+  | 'image/png'
+  | 'image/webp'
+  | 'application/pdf'
+  | 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet'
+  | 'text/csv';
 
-export type UploadPurpose = 'weight' | 'diet' | 'avatar';
+export type UploadPurpose = 'weight' | 'diet' | 'avatar' | 'plan-import';
 
 export interface PresignedUpload {
   /** Valid for five minutes, and only for this one object and content type. */
@@ -1023,5 +1029,38 @@ export const nutritionApi = {
       `/coach/nutrition/${encodeURIComponent(checkInId)}/${encodeURIComponent(mealItemId)}`,
       { method: 'PATCH', body: macros },
     ).then((data) => data.mealMacros);
+  },
+};
+
+// ---------------------------------------------------------------------------
+// Plan import
+// ---------------------------------------------------------------------------
+
+/** A plan read from a coach's file, in the plan builder's own shape. No ids: the builder makes them on save. */
+export interface PlanDraft {
+  type: PlanType;
+  title: string;
+  focus: string;
+  summary: string;
+  difficulty: string;
+  cycleLengthDays: number;
+  days: {
+    label: string;
+    isRestDay: boolean;
+    duration: string;
+    calories: string;
+    exercises: { name: string; note: string; sets: string; reps: string; rest: string }[];
+    meals: { label: string }[];
+  }[];
+  /** What the reader was unsure of, for the coach to check. */
+  warnings: string[];
+}
+
+export const planImportApi = {
+  /** Reads an uploaded plan file (purpose `plan-import`) into a draft. Saves nothing, and the file is deleted. */
+  read(key: string, type: PlanType): Promise<PlanDraft> {
+    return apiRequest<{ draft: PlanDraft }>('/coach/plan-imports', { method: 'POST', body: { key, type } }).then(
+      (data) => data.draft,
+    );
   },
 };

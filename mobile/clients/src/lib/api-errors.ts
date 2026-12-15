@@ -28,6 +28,7 @@ export type ApiErrorContext =
   /** Editing, ending, or cancelling or moving one occurrence. */
   | 'editSession'
   | 'deleteSession'
+  | 'planImport'
   /** Any request made while signed in. */
   | 'session';
 
@@ -39,6 +40,7 @@ const CONTEXT_BY_ENDPOINT: Record<string, ApiErrorContext> = {
   'POST /auth/google': 'googleSignIn',
   'POST /auth/apple': 'appleSignIn',
   'POST /coach/sessions': 'createSession',
+  'POST /coach/plan-imports': 'planImport',
 };
 
 /** Endpoints with an id in the path. */
@@ -102,6 +104,17 @@ export function messageForStatus(status: number, context: ApiErrorContext): stri
       if (status === 404) return SESSION_GONE;
       if (status === 409) return 'This session has already started, so it can’t be deleted. End the series instead to keep its history.';
       if (status === 423) return SESSION_NOT_APPROVED;
+      if (status === 401) return 'Your session has expired. Please sign in again.';
+      break;
+    case 'planImport':
+      // Every one of these leaves the builder open to fill in by hand.
+      if (status === 400) {
+        return 'That file couldn’t be read. Use a PDF, a photo, an Excel sheet (.xlsx) or a CSV under 10 MB, or fill the plan in by hand.';
+      }
+      if (status === 404) return 'Your file didn’t finish uploading. Try it again, or fill the plan in by hand.';
+      if (status === 422) return 'We couldn’t find a plan in that file. You can fill it in by hand.';
+      if (status === 423) return 'Your account is waiting for approval, so you can’t import plans yet.';
+      if (status === 503) return 'Reading files isn’t available right now. You can fill the plan in by hand.';
       if (status === 401) return 'Your session has expired. Please sign in again.';
       break;
     case 'session':
