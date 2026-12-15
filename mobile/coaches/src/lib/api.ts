@@ -1,6 +1,7 @@
 import { Platform } from 'react-native';
 
 import { contextForRequest, messageForStatus } from '@/lib/api-errors';
+import type { Macros, MealItem, MealMacrosRow, NutritionDay, ParsedMealItem } from '@/lib/macros';
 import type { PaymentStatus } from '@/lib/payment';
 import { loadAccessToken } from '@/lib/token-storage';
 
@@ -525,6 +526,10 @@ export interface WorkoutContent {
 export interface MealContent {
   id: string;
   label: string;
+  /** The meal's totals. Absent on meals no one worked out, and on every older plan. */
+  macros?: Macros;
+  /** The foods the totals were worked out from. Absent when the coach typed the totals. */
+  items?: MealItem[];
 }
 
 export interface DietDayContent {
@@ -808,6 +813,8 @@ export interface CheckIn {
    * coaches never upload against a client's own records.
    */
   photoUrls: Record<string, string> | null;
+  /** What each eaten meal came to, where it was worked out. Absent before meal macros existed. */
+  mealMacros?: MealMacrosRow[];
   createdAt: string;
 }
 
@@ -977,5 +984,44 @@ export const subscriptionApi = {
       `/coach/clients/${encodeURIComponent(clientId)}/subscriptions/${encodeURIComponent(subscriptionId)}/payment`,
       { method: 'POST', body: { paid } },
     ).then((data) => data.subscription);
+  },
+};
+
+// ---------------------------------------------------------------------------
+// Nutrition
+// ---------------------------------------------------------------------------
+
+/** One meal label worked out: its foods, and the totals of those the table knew. */
+export interface ParsedMeal {
+  label: string;
+  items: ParsedMealItem[];
+  /** Null when the table knew none of the foods. */
+  macros: Macros | null;
+  /** False when any food needs a number. */
+  complete: boolean;
+}
+
+export const nutritionApi = {
+  /** Meal labels to foods and totals, from the food table. Saves nothing. */
+  parseMeals(labels: string[]): Promise<ParsedMeal[]> {
+    return apiRequest<{ meals: ParsedMeal[] }>('/coach/nutrition/parse-meals', {
+      method: 'POST',
+      body: { labels },
+    }).then((data) => data.meals);
+  },
+
+  /** A client's diet day: targets, what was eaten, per meal. Null when no diet plan covered the date. */
+  day(params: { clientId: string; date: string; assignmentId?: string }): Promise<NutritionDay | null> {
+    return apiRequest<{ day: NutritionDay | null }>(`/coach/nutrition/day?${queryString(params)}`).then(
+      (data) => data.day,
+    );
+  },
+
+  /** Your own numbers for one meal the client logged. Final: later photo estimates leave them alone. */
+  setMacros(checkInId: string, mealItemId: string, macros: Macros): Promise<MealMacrosRow> {
+    return apiRequest<{ mealMacros: MealMacrosRow }>(
+      `/coach/nutrition/${encodeURIComponent(checkInId)}/${encodeURIComponent(mealItemId)}`,
+      { method: 'PATCH', body: macros },
+    ).then((data) => data.mealMacros);
   },
 };

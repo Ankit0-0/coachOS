@@ -20,6 +20,7 @@ import { useRefresh } from '@/hooks/use-refresh';
 import { useTheme } from '@/hooks/use-theme';
 import { sessionApi, trackingApi, type SessionOccurrence, type WeightEntry } from '@/lib/api';
 import { addDays, longDateLabel, todayKey } from '@/lib/dates';
+import { summariseDay, type MealMacrosRow } from '@/lib/macros';
 import { pickAndUploadImage } from '@/lib/image-upload';
 import { cyclePositionLabel, dietDayOf, parseDietContent, parseWorkoutContent, workoutDayOf } from '@/lib/plan-content';
 import { formatCalories, formatDuration } from '@/lib/plan-units';
@@ -46,6 +47,8 @@ export function HomeScreen() {
   const [workoutCheckedIds, setWorkoutCheckedIds] = useState<string[]>([]);
   /** Meal ids ticked in today's diet check-in, for its progress ring. */
   const [dietCheckedIds, setDietCheckedIds] = useState<string[]>([]);
+  /** Today's estimated or coach-set meals, for the macro ring. */
+  const [dietMealMacros, setDietMealMacros] = useState<MealMacrosRow[]>([]);
   /**
    * What's already saved for today, read back from the API. Without it the card
    * only knew what had been typed since it mounted, so a saved weight showed as
@@ -66,21 +69,27 @@ export function HomeScreen() {
 
   /** Today's ticked items for each plan, so both cards draw the same ring. */
   const loadTodayProgress = useCallback(async () => {
-    const todaysTicks = async (assignmentId: string | undefined, set: (ids: string[]) => void) => {
+    const todaysTicks = async (
+      assignmentId: string | undefined,
+      set: (ids: string[], mealMacros: MealMacrosRow[]) => void,
+    ) => {
       if (!assignmentId) {
-        set([]);
+        set([], []);
         return;
       }
       try {
         const rows = await trackingApi.listCheckIns({ assignmentId, from: todayKey(), to: todayKey() });
-        set(rows[0]?.completedItemIds ?? []);
+        set(rows[0]?.completedItemIds ?? [], rows[0]?.mealMacros ?? []);
       } catch {
         // Progress is secondary; the card still opens the plan without it.
       }
     };
     await Promise.all([
       todaysTicks(workoutAssignmentId, setWorkoutCheckedIds),
-      todaysTicks(dietAssignmentId, setDietCheckedIds),
+      todaysTicks(dietAssignmentId, (ids, mealMacros) => {
+        setDietCheckedIds(ids);
+        setDietMealMacros(mealMacros);
+      }),
     ]);
   }, [workoutAssignmentId, dietAssignmentId]);
 
@@ -183,6 +192,7 @@ export function HomeScreen() {
       iconName: { ios: 'fork.knife.circle', android: 'restaurant', web: 'restaurant' },
       progressPercent: dietToday.itemCount > 0 ? (mealsDone / dietToday.itemCount) * 100 : 0,
       progressLabel: `${mealsDone} of ${dietToday.itemCount} meals done today`,
+      macros: dietDay ? summariseDay(dietDay.meals, dietCheckedIds, dietMealMacros) : null,
     });
   }
 

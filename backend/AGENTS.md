@@ -39,7 +39,11 @@ Features: `account`, `admin`, `ai`, `auth`, `call`, `client`,
 to manual entry, and prompts and replies are never logged. Put routes
 that call it behind `createAiRateLimit()`. `nutrition/food-table.ts` is
 the IFCT 2017 lookup (`@ifct2017/compositions`, MIT). Never add the
-umbrella `ifct2017` package: it is AGPL.
+umbrella `ifct2017` package: it is AGPL. In `nutrition`, numbers come
+from the table, the coach, or the plan. A model only splits meal text into
+foods and judges what share of each planned food a photo shows. It never
+produces a number itself. A `MealMacros` row with source `COACH` is final:
+later estimates leave it alone.
 
 ## 2. Feature module contract
 

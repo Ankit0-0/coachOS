@@ -33,6 +33,9 @@ async function coachingPair(prefix: string) {
     .set(auth(client))
     .send({ assignmentId: assignment.body.assignment.id, date: today, completedItemIds: [] });
   expect(checkIn.status).toBeLessThan(300);
+  await prisma.mealMacros.create({
+    data: { checkInId: checkIn.body.checkIn.id, mealItemId: "meal", kcal: 1, proteinG: 1, fatG: 1, carbG: 1, fibreG: 0 },
+  });
   expect((await api.post("/v1/tracking/weight").set(auth(client)).send({ date: today, weightKg: 70 })).status).toBeLessThan(300);
   const session = await api
     .post("/v1/coach/sessions")
@@ -74,6 +77,7 @@ describe("DELETE /v1/account", () => {
     expect(await prisma.user.findUnique({ where: { id: client.id } })).toBeNull();
     expect(await prisma.planAssignment.findUnique({ where: { id: assignmentId } })).toBeNull();
     expect(await prisma.checkIn.count({ where: { assignmentId } })).toBe(0);
+    expect(await prisma.mealMacros.count({ where: { checkIn: { assignmentId } } })).toBe(0);
     expect(await prisma.weightEntry.count({ where: { clientId: client.id } })).toBe(0);
     expect(await prisma.coachClientInvite.count({ where: { clientEmail: client.email } })).toBe(0);
     expect(await prisma.sessionAttendee.count({ where: { clientId: client.id } })).toBe(0);

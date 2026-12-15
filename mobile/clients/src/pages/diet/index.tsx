@@ -4,6 +4,7 @@ import { useCallback, useMemo, useState } from 'react';
 import { ActivityIndicator, Image, Pressable, StyleSheet, View } from 'react-native';
 
 import { DetailHeader } from '@/components/detail-header';
+import { MacroSummary } from '@/components/diet/macro-summary';
 import { LockedState } from '@/components/locked-state';
 import { PlanStateCard } from '@/components/plan-state-card';
 import { RestDayCard } from '@/components/rest-day-card';
@@ -11,6 +12,7 @@ import { ScreenScaffold } from '@/components/screen-scaffold';
 import { ThemedText } from '@/components/themed-text';
 import { Button } from '@/components/ui/button';
 import { Card, InsetPanel } from '@/components/ui/card';
+import { Modal } from '@/components/ui/modal';
 import { Chip } from '@/components/ui/pill';
 import { Radii, Spacing } from '@/constants/theme';
 import { useTrackingAssignments } from '@/hooks/use-assignments';
@@ -18,10 +20,16 @@ import { useOnboardingStatus } from '@/hooks/use-onboarding-status';
 import { useTodaySchedule } from '@/hooks/use-schedule';
 import { useRefresh } from '@/hooks/use-refresh';
 import { useTheme } from '@/hooks/use-theme';
-import { trackingApi } from '@/lib/api';
+import { nutritionApi, trackingApi } from '@/lib/api';
 import { longDateLabel, todayKey } from '@/lib/dates';
 import { confirmDestructive } from '@/lib/confirm';
 import { pickAndUploadImage } from '@/lib/image-upload';
+import {
+  formatAmount,
+  summariseDay,
+  type MacroBreakdownRow,
+  type MealMacrosRow,
+} from '@/lib/macros';
 import { useOpenPhotoViewer } from '@/lib/photo-viewer';
 import { cycleDayLabel, dietDayOf } from '@/lib/plan-content';
 import { formatCalories } from '@/lib/plan-units';
@@ -52,6 +60,14 @@ export function DietDetailsScreen() {
   /** Which meal is mid-upload, so only that row shows a spinner. */
   const [uploadingMealId, setUploadingMealId] = useState<string | null>(null);
   const [photoError, setPhotoError] = useState<string | null>(null);
+  /** Meals a photo estimate or the coach has set, from today's check-in. */
+  const [mealRows, setMealRows] = useState<MealMacrosRow[]>([]);
+  /** Which meal's photo is being worked out, so its row shows a spinner. */
+  const [estimatingMealId, setEstimatingMealId] = useState<string | null>(null);
+  const [breakdowns, setBreakdowns] = useState<Record<string, MacroBreakdownRow[]>>({});
+  /** The meal whose "how was this worked out" sheet is open. */
+  const [breakdownMealId, setBreakdownMealId] = useState<string | null>(null);
+  const [breakdownFailed, setBreakdownFailed] = useState(false);
 
   /** Today's saved check-in: ticks, photos and the comment, so progress survives restarts. */
   const loadToday = useCallback(async () => {
@@ -64,6 +80,7 @@ export function DietDetailsScreen() {
       // adding a photo sends just that meal's key and the server merges.
       setPhotoUris(checkIn?.photoUrls ?? {});
       setComment(checkIn?.notes ?? '');
+      setMealRows(checkIn?.mealMacros ?? []);
     } catch {
       // Could not restore — keep whatever is on screen.
     }
@@ -116,6 +133,25 @@ export function DietDetailsScreen() {
     );
   };
 
+  /**
+   * Works the meal out from its photo. An enhancement: when it fails, the
+   * planned numbers stay and nothing is shown.
+   */
+  const estimateMeal = async (mealId: string) => {
+    if (!assignmentId) return;
+    setEstimatingMealId(mealId);
+    try {
+      const row = await nutritionApi.estimate({ assignmentId, date: todayKey(), mealItemId: mealId });
+      setMealRows((current) => [...current.filter((item) => item.mealItemId !== mealId), row]);
+      const breakdown = row.breakdown;
+      if (breakdown) setBreakdowns((current) => ({ ...current, [mealId]: breakdown }));
+    } catch {
+      // Planned numbers stay.
+    } finally {
+      setEstimatingMealId(null);
+    }
+  };
+
   const handlePhotoPick = async (id: string) => {
     if (uploadingMealId || !assignmentId) return;
 
@@ -152,12 +188,28 @@ export function DietDetailsScreen() {
       });
       const signedUrl = checkIn.photoUrls?.[id];
       if (signedUrl) setPhotoUris((current) => ({ ...current, [id]: signedUrl }));
+      if (meals.some((meal) => meal.id === id && meal.macros)) void estimateMeal(id);
     } catch (error) {
       setPhotoError(
         error instanceof Error
           ? `Photo uploaded, but saving it to today's log failed: ${error.message}`
           : "Photo uploaded, but saving it to today's log failed.",
       );
+    }
+  };
+
+  const openBreakdown = async (mealId: string) => {
+    setBreakdownMealId(mealId);
+    setBreakdownFailed(false);
+    if (breakdowns[mealId] || !assignmentId) return;
+    try {
+      const day = await nutritionApi.day({ assignmentId, date: todayKey() });
+      const loaded: Record<string, MacroBreakdownRow[]> = {};
+      for (const meal of day.meals) if (meal.breakdown) loaded[meal.mealItemId] = meal.breakdown;
+      setBreakdowns((current) => ({ ...current, ...loaded }));
+      if (!loaded[mealId]) setBreakdownFailed(true);
+    } catch {
+      setBreakdownFailed(true);
     }
   };
 
@@ -268,6 +320,9 @@ export function DietDetailsScreen() {
   }
 
   const mealsDone = meals.filter((meal) => checkedIds.has(meal.id)).length;
+  const macros = summariseDay(meals, completedItemIds(checkedIds), mealRows);
+  const openMeal = meals.find((meal) => meal.id === breakdownMealId);
+  const openBreakdownRows = breakdownMealId ? breakdowns[breakdownMealId] : undefined;
 
   return (
     <ScreenScaffold includeBottomTabInset refreshing={isRefreshing} onRefresh={refresh}>
@@ -292,6 +347,13 @@ export function DietDetailsScreen() {
           color="chartDiet"
           label={`${mealsDone} of ${meals.length} meals done`}
         />
+        {macros ? (
+          <MacroSummary
+            eaten={macros.eaten}
+            planned={macros.planned}
+            note="Eaten of what your coach planned. Meals count when you tick them."
+          />
+        ) : null}
       </Card>
 
       <Card style={styles.mealsCard}>
@@ -300,6 +362,13 @@ export function DietDetailsScreen() {
           {meals.map((meal) => {
             const checked = checkedIds.has(meal.id);
             const imageUri = photoUris[meal.id];
+            const row = mealRows.find((item) => item.mealItemId === meal.id);
+            const isEstimating = estimatingMealId === meal.id;
+            const macroLineText = row
+              ? `${formatAmount(row.kcal)} kcal${row.source === 'COACH' ? ', set by your coach' : ''}`
+              : meal.macros
+                ? `${formatAmount(meal.macros.kcal)} kcal planned`
+                : null;
             return (
               <View key={meal.id} style={[styles.row, { backgroundColor: theme.surface, borderColor: theme.border }]}>
                 <View style={styles.rowTop}>
@@ -321,6 +390,30 @@ export function DietDetailsScreen() {
                     onPress={() => void handlePhotoPick(meal.id)}
                   />
                 </View>
+
+                {isEstimating ? (
+                  <View style={styles.macroLine}>
+                    <ActivityIndicator size="small" color={theme.textMuted} />
+                    <ThemedText type="meta" themeColor="textMuted">
+                      Working out this meal from your photo…
+                    </ThemedText>
+                  </View>
+                ) : macroLineText ? (
+                  <View style={styles.macroLine}>
+                    <ThemedText type="meta" themeColor="textMuted">
+                      {macroLineText}
+                    </ThemedText>
+                    {row?.source === 'ESTIMATED' ? (
+                      <Pressable
+                        accessibilityRole="button"
+                        accessibilityLabel={`Estimate for ${meal.label}. Show how it was worked out`}
+                        hitSlop={Spacing.twoHalf}
+                        onPress={() => void openBreakdown(meal.id)}>
+                        <Chip label="Estimate" tone="neutral" />
+                      </Pressable>
+                    ) : null}
+                  </View>
+                ) : null}
 
                 {imageUri ? (
                   <View style={styles.thumbnailWrap}>
@@ -370,6 +463,40 @@ export function DietDetailsScreen() {
         <ThemedText type="meta">Your coach sees this when you save the diet log.</ThemedText>
       </Card>
 
+      <Modal
+        visible={breakdownMealId !== null}
+        onClose={() => setBreakdownMealId(null)}
+        title={openMeal ? openMeal.label : 'Estimate'}>
+        <ThemedText type="small" themeColor="textSecondary">
+          Estimated from your photo and your coach&apos;s plan. Not exact.
+        </ThemedText>
+        {openBreakdownRows ? (
+          <InsetPanel>
+            {openBreakdownRows.map((item, index) => (
+              <View
+                key={`${item.food}-${index}`}
+                style={[styles.breakdownRow, { backgroundColor: theme.surface, borderColor: theme.border }]}>
+                <ThemedText type="smallBold">{item.food}</ThemedText>
+                <ThemedText type="meta" themeColor="textSecondary">
+                  {breakdownDetail(item)}
+                </ThemedText>
+                {item.matchedName ? (
+                  <ThemedText type="meta" themeColor="textMuted">
+                    {`Looked up as ${item.matchedName}`}
+                  </ThemedText>
+                ) : null}
+              </View>
+            ))}
+          </InsetPanel>
+        ) : breakdownFailed ? (
+          <ThemedText type="small" themeColor="textSecondary">
+            The details didn&apos;t load. Pull down on the diet page and try again.
+          </ThemedText>
+        ) : (
+          <ActivityIndicator color={theme.textSecondary} />
+        )}
+      </Modal>
+
       <View style={styles.footer}>
         {saveMessage ? (
           <ThemedText
@@ -385,7 +512,31 @@ export function DietDetailsScreen() {
   );
 }
 
+/** "100 g planned · about 50% eaten · 129 kcal". */
+function breakdownDetail(item: MacroBreakdownRow): string {
+  return [
+    item.grams !== null ? `${formatAmount(item.grams)} g planned` : null,
+    `about ${Math.round(item.portionEaten * 100)}% eaten`,
+    `${formatAmount(item.kcal)} kcal`,
+  ]
+    .filter(Boolean)
+    .join(' · ');
+}
+
 const styles = StyleSheet.create({
+  macroLine: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    flexWrap: 'wrap',
+    gap: Spacing.two,
+  },
+  breakdownRow: {
+    borderRadius: Radii.md,
+    borderWidth: 1,
+    paddingHorizontal: Spacing.three,
+    paddingVertical: Spacing.twoHalf,
+    gap: Spacing.half,
+  },
   summary: {
     gap: Spacing.twoHalf,
   },

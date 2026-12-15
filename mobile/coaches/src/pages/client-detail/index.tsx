@@ -8,6 +8,7 @@ import { MonthNavigator } from '@/components/client-detail/MonthNavigator';
 import { StrengthSection } from '@/components/client-detail/StrengthSection';
 import { SubscriptionSection } from '@/components/client-detail/SubscriptionSection';
 import { DayDetailModal, type DayDetailLoader } from '@/components/client-detail/DayDetailModal';
+import { MealMacrosCard } from '@/components/client-detail/MealMacrosCard';
 import { MonthlyActivityCalendar, type DailyActivity } from '@/components/client-detail/MonthlyActivityCalendar';
 import { WeightChart } from '@/components/client-detail/WeightChart';
 import { WeightRangeSelector } from '@/components/client-detail/WeightRangeSelector';
@@ -199,12 +200,14 @@ export function ClientDetailScreen({ clientId, name, email }: ClientDetailScreen
 
   const subscriptionSection = useRef<RefreshHandle>(null);
   const strengthSection = useRef<RefreshHandle>(null);
+  const mealsCard = useRef<RefreshHandle>(null);
   // Profile, plans, weights, check-ins and the chart, plus the sections that load their own data.
   const { isRefreshing, refresh } = useRefresh(
     loadAll,
     loadChartWeights,
     () => subscriptionSection.current?.reload(),
     () => strengthSection.current?.reload(),
+    () => mealsCard.current?.reload(),
   );
   const chartDates = weightRangeDates(chartRange, chartMonth);
   const latestChartEntry = chartWeights.length > 0 ? chartWeights[chartWeights.length - 1] : undefined;
@@ -552,6 +555,7 @@ export function ClientDetailScreen({ clientId, name, email }: ClientDetailScreen
           lastPressableDay={lastPressableDay}
         />
       </Card>
+      {latestDiet ? <MealMacrosCard clientId={clientId} ref={mealsCard} /> : null}
       <DayDetailModal date={openDate} onClose={() => setOpenDate(null)} load={loadDay} />
     </Section>
   );

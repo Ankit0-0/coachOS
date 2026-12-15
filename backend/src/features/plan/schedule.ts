@@ -88,7 +88,7 @@ function entryFor(
  * started falls back to the current plan, so looking back at last week shows
  * the cycle rather than a blank.
  */
-function assignmentOn(
+export function assignmentOn(
   assignments: (PlanAssignment & { plan: Plan })[],
   date: DateKey,
 ): (PlanAssignment & { plan: Plan }) | null {

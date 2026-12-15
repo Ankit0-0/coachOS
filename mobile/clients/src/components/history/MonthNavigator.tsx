@@ -13,10 +13,19 @@ type MonthNavigatorProps = {
   isAtCurrentMonth?: boolean;
   /** False stops paging forward. A schedule pages ahead freely, so it defaults to true. */
   canGoNext?: boolean;
+  /** What one step is, for screen readers. */
+  stepLabel?: 'month' | 'day';
 };
 
-/** Previous / next stepper over the month a calendar is showing. */
-export function MonthNavigator({ label, onPrevious, onNext, isAtCurrentMonth = false, canGoNext = true }: MonthNavigatorProps) {
+/** Previous / next stepper over the month a calendar is showing, or over days. */
+export function MonthNavigator({
+  label,
+  onPrevious,
+  onNext,
+  isAtCurrentMonth = false,
+  canGoNext = true,
+  stepLabel = 'month',
+}: MonthNavigatorProps) {
   const theme = useTheme();
   const nextDisabled = isAtCurrentMonth || !canGoNext;
   const step = (pressed: boolean) => [
@@ -28,7 +37,7 @@ export function MonthNavigator({ label, onPrevious, onNext, isAtCurrentMonth = f
     <View style={styles.row}>
       <Pressable
         accessibilityRole="button"
-        accessibilityLabel="Previous month"
+        accessibilityLabel={`Previous ${stepLabel}`}
         onPress={onPrevious}
         style={({ pressed }) => step(pressed)}>
         <SymbolView
@@ -43,7 +52,7 @@ export function MonthNavigator({ label, onPrevious, onNext, isAtCurrentMonth = f
       {/* Kept in place when disabled so the label stays centred. */}
       <Pressable
         accessibilityRole="button"
-        accessibilityLabel="Next month"
+        accessibilityLabel={`Next ${stepLabel}`}
         aria-disabled={nextDisabled}
         onPress={onNext}
         disabled={nextDisabled}

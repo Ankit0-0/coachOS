@@ -52,6 +52,7 @@ export async function listClientCheckIns(
       date: { gte: parseDate(input.from), lte: parseDate(input.to) },
     },
     orderBy: { date: "asc" },
+    include: { mealMacros: true },
   });
   // Same serializer as the client's own view, so the coach sees signed photo
   // URLs on exactly the same terms — read-only, but not blank.

@@ -74,7 +74,7 @@ src/
   both apps render goes there, exported from `packages/theme/src/index.ts`.
 - **Same-name files in `src/lib/` of both apps are copies.** These must stay
   byte-identical: `api-errors.ts`, `call.ts`, `confirm.ts`, `day-detail.ts`,
-  `image-upload.ts`, `payment.ts`, `phone.ts`, `photo-viewer.ts`,
+  `image-upload.ts`, `macros.ts`, `payment.ts`, `phone.ts`, `photo-viewer.ts`,
   `plan-units.ts`, `push-notifications.ts` (+ `.web.ts`), `reminders.ts`
   (+ `.web.ts`), `sentry.ts`, `sessions.ts`, `weight-range.ts`,
   `weight-summary.ts`, `whatsapp.ts`, and their `*.test.ts`. A change to

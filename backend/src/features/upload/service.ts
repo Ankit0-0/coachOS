@@ -198,6 +198,27 @@ export async function putObject(key: string, body: Buffer, contentType: AllowedC
   );
 }
 
+/**
+ * An object's bytes, for the server to read an upload itself. Throws
+ * OBJECT_TOO_LARGE past `maxBytes` without reading the body: presigned PUTs
+ * don't cap size, so this is where size is enforced.
+ */
+export async function getObjectBytes(
+  key: string,
+  maxBytes: number,
+): Promise<{ contentType: string; bytes: Buffer }> {
+  const config = readConfig();
+  if (!config) throw new Error("S3_NOT_CONFIGURED");
+  const object = await s3Client(config).send(new GetObjectCommand({ Bucket: config.bucket, Key: key }));
+  if (!object.Body || object.ContentLength === undefined || object.ContentLength > maxBytes) {
+    object.Body?.transformToWebStream().cancel().catch(() => undefined);
+    throw new Error("OBJECT_TOO_LARGE");
+  }
+  const bytes = Buffer.from(await object.Body.transformToByteArray());
+  if (bytes.length > maxBytes) throw new Error("OBJECT_TOO_LARGE");
+  return { contentType: object.ContentType ?? "application/octet-stream", bytes };
+}
+
 /** Removes one object: a cleared photo key, or a script undoing its own upload. */
 export async function deleteObject(key: string): Promise<void> {
   const config = readConfig();
