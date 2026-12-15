@@ -138,4 +138,28 @@ export const env = {
    * stub until Google credentials exist.
    */
   googleCalendarEnabled: boolean(process.env.GOOGLE_CALENDAR_ENABLED, false),
+  /**
+   * Optional. Which model service backs meal parsing, photo portions and plan
+   * import. "none" (the default) turns them off, and those features fall back
+   * to manual entry.
+   */
+  aiProvider: aiProviderName(process.env.AI_PROVIDER),
+  /** Optional. The key for AI_PROVIDER; without it the provider answers "unavailable". */
+  aiProviderApiKey: process.env.AI_PROVIDER_API_KEY?.trim() || undefined,
+  /** Optional. Overrides the provider's OpenAI-compatible base URL. */
+  aiProviderBaseUrl: process.env.AI_PROVIDER_BASE_URL?.trim() || undefined,
+  /** Optional. Model for text-only requests. */
+  aiTextModel: process.env.AI_TEXT_MODEL?.trim() || undefined,
+  /** Optional. Model for requests with images; without it those answer "unavailable". */
+  aiVisionModel: process.env.AI_VISION_MODEL?.trim() || undefined,
+  /** AI-backed requests one user may make per hour: each one costs money. */
+  aiRateLimitMax: positiveInt(process.env.AI_RATE_LIMIT_MAX, 30),
 };
+
+export type AiProviderName = "huggingface" | "gemini" | "none";
+
+/** Unknown values mean "none", so a typo turns the features off rather than crashing boot. */
+function aiProviderName(value: string | undefined): AiProviderName {
+  const name = value?.trim().toLowerCase();
+  return name === "huggingface" || name === "gemini" ? name : "none";
+}

@@ -61,6 +61,11 @@ export function createAuthRateLimit(max = env.authRateLimitMax): RateLimitReques
   return createRateLimit("auth", 15 * MINUTE_MS, max);
 }
 
+/** Routes that call a model, per user per hour: each call costs money. */
+export function createAiRateLimit(max = env.aiRateLimitMax): RateLimitRequestHandler {
+  return createRateLimit("ai", 60 * MINUTE_MS, max, userOrAddressKey);
+}
+
 /** Forgot and reset password: each accepted request can send an email or test a code. */
 export function createPasswordResetRateLimit(max = env.passwordResetRateLimitMax): RateLimitRequestHandler {
   return createRateLimit("password-reset", 15 * MINUTE_MS, max);

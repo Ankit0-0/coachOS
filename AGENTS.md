@@ -364,7 +364,10 @@ apps, and privacy, terms and account-deletion pages.
 **Backend:** rate limits, redacted request logs, S3 uploads, hourly renewal
 and payment reminders, a Vitest suite on Postgres, a `requireRole` helper,
 and a demo seeder for store reviewer accounts
-(`backend/scripts/seed-demo.ts`).
+(`backend/scripts/seed-demo.ts`). An optional AI provider seam
+(`features/ai/`, OpenAI-compatible: Hugging Face or Gemini, off unless
+`AI_PROVIDER` is set) and the IFCT 2017 food composition lookup
+(`features/nutrition/food-table.ts`).
 
 **CI and marketing:** GitHub Actions for every package. Eight launch posts
 with captions are in `marketing/social-posts/`.

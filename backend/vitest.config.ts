@@ -20,6 +20,10 @@ export default defineConfig({
       PUSH_NOTIFICATIONS_ENABLED: "false",
       GOOGLE_CLIENT_ID: "test-web-client-id,test-ios-client-id",
       APPLE_BUNDLE_IDS: "in.coachfolio.client,in.coachfolio.coach",
+      // No model call ever leaves a test, whatever the local .env says.
+      AI_PROVIDER: "none",
+      AI_PROVIDER_API_KEY: "",
+      AI_RATE_LIMIT_MAX: "100000",
     },
   },
 });

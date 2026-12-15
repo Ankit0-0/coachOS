@@ -95,6 +95,12 @@ function warnAboutProductionConfig(): void {
   if (env.googleClientAudiences.length === 0) logger.error("GOOGLE_CLIENT_ID is not set: Google sign-in answers 503");
   if (env.appleBundleIds.length === 0) logger.error("APPLE_BUNDLE_IDS is not set: Sign in with Apple answers 503");
   if (!env.sentryDsn) logger.warn("SENTRY_DSN is not set: server errors are not reported");
+  if (env.aiProvider !== "none" && (!env.aiProviderApiKey || !env.aiTextModel || !env.aiVisionModel)) {
+    logger.warn(
+      { provider: env.aiProvider },
+      "AI_PROVIDER is set but AI_PROVIDER_API_KEY, AI_TEXT_MODEL or AI_VISION_MODEL is missing: AI features fall back to manual entry",
+    );
+  }
 }
 
 const server = new Server(env.port);
