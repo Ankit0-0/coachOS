@@ -52,18 +52,41 @@ export function dayOptions(now: Date, count: number = BOOKING_DAYS): Option[] {
   return days;
 }
 
-/** The instant a local day and "HH:MM" stand for, as an ISO string for the API. */
-export function startsAtFor(dateKey: string, time: string): string {
-  const date = parseDateKey(dateKey);
+/** "08:00" as minutes from midnight: 480. */
+export function minuteOfTime(time: string): number {
   const [hour, minute] = time.split(':').map(Number);
-  date.setHours(hour ?? 0, minute ?? 0, 0, 0);
-  return date.toISOString();
+  return (hour ?? 0) * 60 + (minute ?? 0);
 }
 
-/** "Today, 8:00 am", "Tomorrow, 6:30 pm", "Sun 14 Dec, 8:00 am", in the device's time. */
-export function callWhenLabel(startsAt: string, now: Date): string {
-  const start = new Date(startsAt);
-  return `${dayLabel(formatDateKey(start), formatDateKey(now))}, ${clockLabel(start.getHours(), start.getMinutes())}`;
+/** 480 as "08:00", the value timeSlots uses. */
+export function timeOfMinute(minuteOfDay: number): string {
+  return `${String(Math.floor(minuteOfDay / 60)).padStart(2, '0')}:${String(minuteOfDay % 60).padStart(2, '0')}`;
+}
+
+/** The current choice stays offered even when it falls outside the list (a past start, an odd time). */
+export function withOption(options: Option[], value: string, label: string): Option[] {
+  return options.some((option) => option.value === value) ? options : [{ value, label }, ...options];
+}
+
+export const DURATION_MINUTES = [30, 45, 60, 90] as const;
+
+export const durationOptions: Option[] = DURATION_MINUTES.map((minutes) => ({
+  value: String(minutes),
+  label: minutes < 60 ? `${minutes} min` : minutes === 60 ? '1 hour' : `${minutes / 60} hours`,
+}));
+
+/** Ends a weekly series can take: open-ended, or after 1 to `weeks` whole weeks. */
+export const NO_END_DATE = '';
+export function endDateOptions(startDate: string, weeks: number = 26): Option[] {
+  const options: Option[] = [{ value: NO_END_DATE, label: 'No end date' }];
+  for (let week = 1; week <= weeks; week += 1) {
+    const dateKey = addDays(startDate, week * 7 - 1);
+    options.push({
+      value: dateKey,
+      label: `${WEEKDAYS[parseDateKey(dateKey).getDay()]} ${shortDateLabel(dateKey)} (${week} ${week === 1 ? 'week' : 'weeks'})`,
+    });
+  }
+  return options;
 }
 
 /** 20261214T023000Z: Google Calendar's form for a UTC instant. */

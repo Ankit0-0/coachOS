@@ -21,7 +21,7 @@ import { pickAndUploadImage } from '@/lib/image-upload';
 import { formatPhone, INVALID_PHONE_MESSAGE, parsePhone, phoneFieldHint, phoneForEditing } from '@/lib/phone';
 import { MAX_WEIGHT_KG } from '@/lib/weight';
 import { allWeightsRange, summarizeWeights } from '@/lib/weight-summary';
-import { AppearanceSection, EDIT_ICON, SegmentedControl, TextField } from '@coachos/theme';
+import { AppearanceSection, EDIT_ICON, ListRow, SegmentedControl, TextField } from '@coachos/theme';
 
 /** The profile's starting weight has a floor the API also enforces; weigh-ins only need to be above 0. */
 const MIN_PROFILE_WEIGHT_KG = 20;
@@ -311,6 +311,14 @@ export function ProfileScreen() {
         </Card>
       )}
 
+      <Card padded={false} style={styles.linkCard}>
+        <ListRow
+          label="Your schedule"
+          description="Classes and calls your coach has booked with you"
+          onPress={() => router.push('/schedule')}
+        />
+      </Card>
+
       {isEditing && draft ? (
         <Section title="Edit details">
           <Card style={styles.form}>
@@ -453,6 +461,10 @@ export function ProfileScreen() {
 }
 
 const styles = StyleSheet.create({
+  // Clips the row's pressed tint to the card's corners.
+  linkCard: {
+    overflow: 'hidden',
+  },
   identity: {
     flexDirection: 'row',
     alignItems: 'center',

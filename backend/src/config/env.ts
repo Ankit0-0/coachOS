@@ -132,4 +132,10 @@ export const env = {
    * reminder is not sent twice.
    */
   remindersEnabled: boolean(process.env.REMINDERS_ENABLED, true),
+  /**
+   * Placeholder for syncing coach sessions to Google Calendar. Off by default,
+   * and nothing is synced either way yet: features/session/google-sync.ts is a
+   * stub until Google credentials exist.
+   */
+  googleCalendarEnabled: boolean(process.env.GOOGLE_CALENDAR_ENABLED, false),
 };

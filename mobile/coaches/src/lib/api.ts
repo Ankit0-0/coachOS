@@ -251,35 +251,121 @@ export const coachInviteApi = {
 };
 
 // ---------------------------------------------------------------------------
-// Scheduled calls (the coach's calendar)
+// Sessions: one-off calls and weekly classes (the coach's calendar)
 // ---------------------------------------------------------------------------
 
-export interface ScheduledCall {
+export type SessionRecurrence = 'NONE' | 'WEEKLY';
+
+export interface SessionAttendee {
   id: string;
-  clientId: string;
-  client: { id: string; name: string; email: string };
-  /** An ISO instant; show it in the device's local time. */
-  startsAt: string;
-  durationMinutes: number;
-  createdAt: string;
+  name: string;
+  email: string;
 }
 
-export const callApi = {
-  /** Calls from `from` (an ISO instant) on, soonest first, with clients the coach still coaches. */
-  list(from: string): Promise<ScheduledCall[]> {
-    return apiRequest<{ calls: ScheduledCall[] }>(`/coach/calls?from=${encodeURIComponent(from)}`).then(
-      (data) => data.calls,
+/** The rule: a one-off on `startDate`, or weekly on `daysOfWeek` (0 = Sunday). */
+export interface CoachSession {
+  id: string;
+  title: string;
+  recurrence: SessionRecurrence;
+  daysOfWeek: number[];
+  /** YYYY-MM-DD. */
+  startDate: string;
+  endDate: string | null;
+  /** Minutes from midnight in `timeZone`: 8:00 am is 480. */
+  startMinute: number;
+  durationMinutes: number;
+  timeZone: string;
+  /** YYYY-MM-DD the series stopped from, or null while it runs. */
+  cancelledAt: string | null;
+  /** Clients the coach still coaches. */
+  attendees: SessionAttendee[];
+  createdAt: string;
+  updatedAt: string;
+}
+
+/** One time a session happens. */
+export interface SessionOccurrence {
+  sessionId: string;
+  /** The date the rule put it on: the key for cancelling or moving it. */
+  originalDate: string;
+  /** Where it lands, after any move. */
+  date: string;
+  /** ISO instants; show them in the device's local time. */
+  startsAt: string;
+  endsAt: string;
+  durationMinutes: number;
+  isMoved: boolean;
+  session: { id: string; title: string; recurrence: SessionRecurrence };
+  attendees: SessionAttendee[];
+}
+
+export interface SessionInput {
+  title: string;
+  recurrence: SessionRecurrence;
+  daysOfWeek: number[];
+  startDate: string;
+  /** Weekly only; null is open-ended. */
+  endDate?: string | null;
+  startMinute: number;
+  durationMinutes?: number;
+  timeZone: string;
+  clientIds: string[];
+}
+
+export interface OccurrenceOverride {
+  overrideDate?: string;
+  overrideMinute?: number;
+  overrideDuration?: number;
+}
+
+const sessionPath = (sessionId: string) => `/coach/sessions/${encodeURIComponent(sessionId)}`;
+
+export const sessionApi = {
+  /** Occurrences between two dates (inclusive), with the rules behind them. */
+  list(from: string, to: string): Promise<{ sessions: CoachSession[]; occurrences: SessionOccurrence[] }> {
+    return apiRequest<{ sessions: CoachSession[]; occurrences: SessionOccurrence[] }>(
+      `/coach/sessions?from=${encodeURIComponent(from)}&to=${encodeURIComponent(to)}`,
+    ).then((data) => ({ sessions: data.sessions, occurrences: data.occurrences }));
+  },
+
+  create(input: SessionInput): Promise<CoachSession> {
+    return apiRequest<{ session: CoachSession }>('/coach/sessions', { method: 'POST', body: input }).then(
+      (data) => data.session,
     );
   },
 
-  create(input: { clientId: string; startsAt: string; durationMinutes?: number }): Promise<ScheduledCall> {
-    return apiRequest<{ call: ScheduledCall }>('/coach/calls', { method: 'POST', body: input }).then(
-      (data) => data.call,
+  /** `clientIds`, when sent, replaces the attendee list. */
+  update(sessionId: string, input: Partial<SessionInput>): Promise<CoachSession> {
+    return apiRequest<{ session: CoachSession }>(sessionPath(sessionId), { method: 'PATCH', body: input }).then(
+      (data) => data.session,
     );
   },
 
-  cancel(callId: string): Promise<void> {
-    return apiRequest<void>(`/coach/calls/${encodeURIComponent(callId)}`, { method: 'DELETE' });
+  /** Only for a session that has never happened; otherwise end it. */
+  remove(sessionId: string): Promise<void> {
+    return apiRequest<void>(sessionPath(sessionId), { method: 'DELETE' });
+  },
+
+  /** Stops a series from `date` (local today); anything already started stays. */
+  end(sessionId: string, date: string): Promise<CoachSession> {
+    return apiRequest<{ session: CoachSession }>(`${sessionPath(sessionId)}/end`, {
+      method: 'POST',
+      body: { date },
+    }).then((data) => data.session);
+  },
+
+  cancelOccurrence(sessionId: string, originalDate: string): Promise<CoachSession> {
+    return apiRequest<{ session: CoachSession }>(
+      `${sessionPath(sessionId)}/occurrences/${encodeURIComponent(originalDate)}/cancel`,
+      { method: 'POST' },
+    ).then((data) => data.session);
+  },
+
+  moveOccurrence(sessionId: string, originalDate: string, input: OccurrenceOverride): Promise<CoachSession> {
+    return apiRequest<{ session: CoachSession }>(
+      `${sessionPath(sessionId)}/occurrences/${encodeURIComponent(originalDate)}`,
+      { method: 'PATCH', body: input },
+    ).then((data) => data.session);
   },
 };
 

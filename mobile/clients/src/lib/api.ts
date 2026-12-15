@@ -592,3 +592,31 @@ export const clientSubscriptionApi = {
     ).then((data) => data.subscription);
   },
 };
+
+// ---------------------------------------------------------------------------
+// Sessions the coach booked with this client: read-only
+// ---------------------------------------------------------------------------
+
+/** One time a session happens. Never lists who else is on it. */
+export interface SessionOccurrence {
+  sessionId: string;
+  originalDate: string;
+  /** Where it lands, after any move by the coach. */
+  date: string;
+  /** ISO instants; show them in the device's local time. */
+  startsAt: string;
+  endsAt: string;
+  durationMinutes: number;
+  isMoved: boolean;
+  session: { id: string; title: string; recurrence: 'NONE' | 'WEEKLY' };
+  coach: { id: string; name: string };
+}
+
+export const sessionApi = {
+  /** Occurrences between two dates (inclusive), soonest first, from the coach the client is with now. */
+  list(from: string, to: string): Promise<SessionOccurrence[]> {
+    return apiRequest<{ occurrences: SessionOccurrence[] }>(`/client/sessions?${queryString({ from, to })}`).then(
+      (data) => data.occurrences,
+    );
+  },
+};

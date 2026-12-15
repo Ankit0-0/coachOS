@@ -87,6 +87,11 @@ type ListRowProps = {
   description?: string;
   /** Right-aligned control, e.g. a Toggle. */
   trailing?: ReactNode;
+  /**
+   * A button of its own at the far right, outside the row's press area, for a
+   * pressable row: on web a button inside the row's button is invalid HTML.
+   */
+  action?: ReactNode;
   onPress?: () => void;
   tone?: 'default' | 'danger';
   /** Hairline under the row, between rows of one card. */
@@ -95,9 +100,10 @@ type ListRowProps = {
 };
 
 /** One line of a settings-style card (`Card padded={false}`): label left, control right. */
-export function ListRow({ label, description, trailing, onPress, tone = 'default', divider, disabled }: ListRowProps) {
+export function ListRow({ label, description, trailing, action, onPress, tone = 'default', divider, disabled }: ListRowProps) {
   const theme = useTheme();
-  const frame = [styles.listRow, divider && { borderBottomWidth: 1, borderBottomColor: theme.border }];
+  const rule = divider && { borderBottomWidth: 1, borderBottomColor: theme.border };
+  const frame = [styles.listRow, rule];
   const content = (
     <>
       <View style={styles.listRowCopy}>
@@ -113,16 +119,33 @@ export function ListRow({ label, description, trailing, onPress, tone = 'default
       {trailing}
     </>
   );
-  if (!onPress) return <View style={frame}>{content}</View>;
-  return (
+  if (!onPress) {
+    return (
+      <View style={frame}>
+        {content}
+        {action}
+      </View>
+    );
+  }
+  const pressable = (
     <Pressable
       accessibilityRole="button"
       aria-disabled={!!disabled}
       disabled={disabled}
       onPress={onPress}
-      style={({ pressed }) => [frame, pressed && { backgroundColor: theme.surfaceInset }]}>
+      style={({ pressed }) => [
+        action ? [styles.listRow, styles.listRowMain] : frame,
+        pressed && { backgroundColor: theme.surfaceInset },
+      ]}>
       {content}
     </Pressable>
+  );
+  if (!action) return pressable;
+  return (
+    <View style={[styles.listRowWithAction, rule]}>
+      {pressable}
+      <View style={styles.listRowAction}>{action}</View>
+    </View>
   );
 }
 
@@ -218,6 +241,18 @@ const styles = StyleSheet.create({
   listRowCopy: {
     flex: 1,
     gap: Spacing.half,
+  },
+  listRowWithAction: {
+    flexDirection: 'row',
+    alignItems: 'center',
+  },
+  listRowMain: {
+    flex: 1,
+    alignSelf: 'stretch',
+    paddingRight: Spacing.two,
+  },
+  listRowAction: {
+    paddingRight: Spacing.three,
   },
   section: {
     gap: Spacing.twoHalf,

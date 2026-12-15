@@ -35,7 +35,7 @@ export function HomeScreen() {
             Everyone you coach, and anyone you&apos;ve invited who hasn&apos;t replied yet.
           </ThemedText>
         </View>
-        <IconButton icon={CALENDAR_ICON} label="Calendar: book a call with a client" onPress={() => router.push('/calendar')} />
+        <IconButton icon={CALENDAR_ICON} label="Calendar: your classes and calls" onPress={() => router.push('/calendar')} />
       </View>
 
       {/* Desktop: requests sit beside the roster, above the invite form. */}

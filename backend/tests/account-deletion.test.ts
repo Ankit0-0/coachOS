@@ -17,7 +17,7 @@ function auth(user: TestUser) {
 
 const leftovers: string[] = [];
 
-/** A coach and client with a plan, an assignment, a check-in, a weigh-in and a booked call between them. */
+/** A coach and client with a plan, an assignment, a check-in, a weigh-in and a daily session between them. */
 async function coachingPair(prefix: string) {
   const coach = await registerUser("COACH", `${prefix}-coach`);
   const client = await registerUser("CLIENT", `${prefix}-client`);
@@ -34,10 +34,30 @@ async function coachingPair(prefix: string) {
     .send({ assignmentId: assignment.body.assignment.id, date: today, completedItemIds: [] });
   expect(checkIn.status).toBeLessThan(300);
   expect((await api.post("/v1/tracking/weight").set(auth(client)).send({ date: today, weightKg: 70 })).status).toBeLessThan(300);
-  const tomorrow = new Date(Date.now() + 24 * 60 * 60 * 1000).toISOString();
-  expect((await api.post("/v1/coach/calls").set(auth(coach)).send({ clientId: client.id, startsAt: tomorrow })).status).toBe(201);
+  const session = await api
+    .post("/v1/coach/sessions")
+    .set(auth(coach))
+    .send({
+      title: "Morning strength",
+      recurrence: "WEEKLY",
+      daysOfWeek: [0, 1, 2, 3, 4, 5, 6],
+      startDate: new Date(Date.now() + 2 * 24 * 60 * 60 * 1000).toISOString().slice(0, 10),
+      startMinute: 7 * 60,
+      timeZone: "Asia/Kolkata",
+      clientIds: [client.id],
+    });
+  expect(session.status).toBe(201);
+  const sessionId = session.body.session.id as string;
+  const firstDate = session.body.session.startDate as string;
+  expect((await api.post(`/v1/coach/sessions/${sessionId}/occurrences/${firstDate}/cancel`).set(auth(coach))).status).toBe(200);
 
-  return { coach, client, planId: plan.body.plan.id as string, assignmentId: assignment.body.assignment.id as string };
+  return {
+    coach,
+    client,
+    sessionId,
+    planId: plan.body.plan.id as string,
+    assignmentId: assignment.body.assignment.id as string,
+  };
 }
 
 describe("DELETE /v1/account", () => {
@@ -46,7 +66,7 @@ describe("DELETE /v1/account", () => {
   });
 
   it("deletes a client and everything of theirs, and leaves their coach and the coach's plan alone", async () => {
-    const { coach, client, planId, assignmentId } = await coachingPair("del-c");
+    const { coach, client, sessionId, planId, assignmentId } = await coachingPair("del-c");
 
     const res = await api.delete("/v1/account").set(auth(client));
 
@@ -56,13 +76,15 @@ describe("DELETE /v1/account", () => {
     expect(await prisma.checkIn.count({ where: { assignmentId } })).toBe(0);
     expect(await prisma.weightEntry.count({ where: { clientId: client.id } })).toBe(0);
     expect(await prisma.coachClientInvite.count({ where: { clientEmail: client.email } })).toBe(0);
-    expect(await prisma.scheduledCall.count({ where: { clientId: client.id } })).toBe(0);
+    expect(await prisma.sessionAttendee.count({ where: { clientId: client.id } })).toBe(0);
+    // The coach's session stays; only the client comes off it.
+    expect(await prisma.coachSession.findUnique({ where: { id: sessionId } })).not.toBeNull();
     expect(await prisma.user.findUnique({ where: { id: coach.id } })).not.toBeNull();
     expect(await prisma.plan.findUnique({ where: { id: planId } })).not.toBeNull();
   });
 
   it("deletes a coach with the plans they wrote and their clients' assignments, and leaves the client's account", async () => {
-    const { coach, client, planId, assignmentId } = await coachingPair("del-k");
+    const { coach, client, sessionId, planId, assignmentId } = await coachingPair("del-k");
 
     const res = await api.delete("/v1/account").set(auth(coach));
 
@@ -70,7 +92,9 @@ describe("DELETE /v1/account", () => {
     expect(await prisma.user.findUnique({ where: { id: coach.id } })).toBeNull();
     expect(await prisma.plan.findUnique({ where: { id: planId } })).toBeNull();
     expect(await prisma.planAssignment.findUnique({ where: { id: assignmentId } })).toBeNull();
-    expect(await prisma.scheduledCall.count({ where: { coachId: coach.id } })).toBe(0);
+    expect(await prisma.coachSession.findUnique({ where: { id: sessionId } })).toBeNull();
+    expect(await prisma.sessionAttendee.count({ where: { sessionId } })).toBe(0);
+    expect(await prisma.sessionException.count({ where: { sessionId } })).toBe(0);
     expect(await prisma.user.findUnique({ where: { id: client.id } })).not.toBeNull();
   });
 
