@@ -19,8 +19,9 @@ deployed from `pnpm build:web` (`expo export --platform web`).
 Native modules in use include `expo-secure-store`, `expo-notifications`,
 `expo-image-picker`, `expo-apple-authentication`,
 `@react-native-google-signin/google-signin`, `@sentry/react-native`,
-`expo-symbols` and `expo-image`. `expo-dev-client` and `expo-updates` are
-**not** installed (§13).
+`expo-symbols` and `expo-image`, and in the **coach app**
+`expo-document-picker` (plan import). `expo-dev-client` and `expo-updates`
+are **not** installed (§13).
 
 ## 2. Layout
 
@@ -74,7 +75,7 @@ src/
   both apps render goes there, exported from `packages/theme/src/index.ts`.
 - **Same-name files in `src/lib/` of both apps are copies.** These must stay
   byte-identical: `api-errors.ts`, `call.ts`, `confirm.ts`, `day-detail.ts`,
-  `image-upload.ts`, `payment.ts`, `phone.ts`, `photo-viewer.ts`,
+  `image-upload.ts`, `macros.ts`, `payment.ts`, `phone.ts`, `photo-viewer.ts`,
   `plan-units.ts`, `push-notifications.ts` (+ `.web.ts`), `reminders.ts`
   (+ `.web.ts`), `sentry.ts`, `sessions.ts`, `weight-range.ts`,
   `weight-summary.ts`, `whatsapp.ts`, and their `*.test.ts`. A change to
@@ -94,8 +95,9 @@ src/
 
 - Every request goes through a typed function in **`src/lib/api.ts`**. Add
   one per endpoint, with typed input and output. Never call `fetch` for the
-  API anywhere else. (The only other `fetch` is `image-upload.ts`, which
-  PUTs to a presigned S3 URL.)
+  API anywhere else. (The only other `fetch` calls are in `image-upload.ts`
+  and, in the coach app, `document-upload.ts`, which PUT to a presigned S3
+  URL.)
 - `API_BASE_URL` comes from `EXPO_PUBLIC_API_URL`. On Android emulators it
   rewrites `localhost` to `10.0.2.2`. Don't hardcode a URL.
 - The backend answers a failure with a **bare status code and no body**. A

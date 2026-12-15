@@ -8,24 +8,51 @@ import { DietItemPicker } from '@/components/create-plan/DietItemPicker';
 import { ExercisePicker } from '@/components/create-plan/ExercisePicker';
 import { PickerField } from '@/components/create-plan/LibraryPicker';
 import { DetailHeader } from '@/components/detail-header';
+import { MacroFields } from '@/components/macros/MacroFields';
 import { ScreenScaffold } from '@/components/screen-scaffold';
 import { ThemedText } from '@/components/themed-text';
 import { Button } from '@/components/ui/button';
 import { Card } from '@/components/ui/card';
+import { InlineNotice } from '@/components/ui/inline-notice';
 import { Radii, Spacing } from '@/constants/theme';
 import { useAuth } from '@/contexts/auth';
 import { useDesktopLayout, useTheme } from '@/hooks/use-theme';
+import { describeError } from '@/lib/api-errors';
+import { confirmDestructive } from '@/lib/confirm';
+import { pickAndUploadPlanFile } from '@/lib/document-upload';
 import {
   ApiError,
+  nutritionApi,
   planApi,
+  planImportApi,
   type DietContent,
   type DietDayContent,
+  type ParsedMeal,
   type Plan,
+  type PlanDraft,
   type PlanType,
   type WorkoutContent,
   type WorkoutDayContent,
 } from '@/lib/api';
-import { TextField } from '@coachos/theme';
+import {
+  MACRO_FIELDS,
+  MACRO_LIMITS,
+  foodsNeedingNumbers,
+  formatAmount,
+  macroInputsFrom,
+  macroLine,
+  macrosFromInputs,
+  sameMacros,
+  shouldWorkOut,
+  storedMealItem,
+  sumMacros,
+  type MacroInputs,
+  type MacroKey,
+  type Macros,
+  type MealItem,
+} from '@/lib/macros';
+import { daysFromDraft } from '@/lib/plan-import';
+import { Callout, TextField } from '@coachos/theme';
 
 /**
  * `id` is the plan-content id this row already had when it was loaded.
@@ -43,7 +70,14 @@ type ExerciseRow = {
   reps: string;
   rest: string;
 };
-type MealRow = { rowId: string; id?: string; label: string };
+/**
+ * `macros` and `items` come from working the label out, or `macros` alone from
+ * the coach typing them. Changing the label drops both: they described the old one.
+ */
+type MealRow = { rowId: string; id?: string; label: string; macros?: Macros; items?: MealItem[] };
+
+/** The meal whose numbers are open for typing. */
+type MacroEdit = { rowId: string; values: MacroInputs; invalid: MacroKey | null };
 
 /**
  * One day of the cycle. It holds both an exercise list and a meal list so that
@@ -114,6 +148,73 @@ function dayList(indexes: number[]): string {
 /** The day list beside the day being edited, on a desktop browser. */
 const DAY_SIDEBAR_WIDTH = 300;
 
+/** How long a save waits for meals to be worked out before saving without them. */
+const SAVE_PARSE_WAIT_MS = 8000;
+/** The most labels one parse takes. */
+const MAX_PARSE_LABELS = 200;
+
+/** Labels to send, each once. */
+function labelsToWorkOut(days: DayDraft[], pick: (row: MealRow, dayIndex: number) => boolean): string[] {
+  const labels = days.flatMap((day, dayIndex) =>
+    day.meals.filter((row) => pick(row, dayIndex)).map((row) => row.label.trim()),
+  );
+  return [...new Set(labels)].slice(0, MAX_PARSE_LABELS);
+}
+
+/** The days with each picked meal's parse applied, matched by its label. */
+function withWorkedOut(
+  days: DayDraft[],
+  parsed: ParsedMeal[],
+  pick: (row: MealRow, dayIndex: number) => boolean,
+): DayDraft[] {
+  const byLabel = new Map(parsed.map((meal) => [meal.label, meal]));
+  return days.map((day, dayIndex) => ({
+    ...day,
+    meals: day.meals.map((row) => {
+      const result = pick(row, dayIndex) ? byLabel.get(row.label.trim()) : undefined;
+      if (!result) return row;
+      return {
+        rowId: row.rowId,
+        id: row.id,
+        label: row.label,
+        macros: result.macros ?? undefined,
+        items: result.items.map(storedMealItem),
+      };
+    }),
+  }));
+}
+
+/** The parse, or null once it has taken longer than a save should wait. */
+function parseWithin(labels: string[], waitMs: number): Promise<ParsedMeal[] | null> {
+  return Promise.race([
+    nutritionApi.parseMeals(labels),
+    new Promise<null>((resolve) => setTimeout(() => resolve(null), waitMs)),
+  ]).catch(() => null);
+}
+
+function macroFieldError(key: MacroKey): string {
+  const field = MACRO_FIELDS.find((candidate) => candidate.key === key);
+  return `${field?.label ?? 'Each field'} needs a number from 0 to ${formatAmount(MACRO_LIMITS[key])}.`;
+}
+
+/** Copy for a failed "Work out macros". The plan still saves without them. */
+const IMPORT_ICON = { ios: 'doc.text', android: 'description', web: 'description' } as const;
+
+const IMPORT_PROGRESS = {
+  uploading: 'Uploading your file…',
+  reading: 'Reading your plan. This can take up to a minute.',
+} as const;
+
+function workOutError(error: unknown): string {
+  if (error instanceof ApiError && error.status === 429) {
+    return 'You’ve worked out a lot of meals in the last hour. Try again later, or type the numbers in.';
+  }
+  if (error instanceof ApiError && error.status === 423) {
+    return 'Your account is waiting for approval, so meals can’t be worked out yet.';
+  }
+  return 'Couldn’t work out the macros right now. You can still save, or type the numbers in.';
+}
+
 export function CreatePlanScreen() {
   const theme = useTheme();
   const isDesktop = useDesktopLayout();
@@ -147,6 +248,13 @@ export function CreatePlanScreen() {
   const [picking, setPicking] = useState<{ kind: 'exercise' | 'meal'; rowId: string } | null>(null);
 
   const [isSaving, setIsSaving] = useState(false);
+  const [macroEdit, setMacroEdit] = useState<MacroEdit | null>(null);
+  const [isWorkingOut, setIsWorkingOut] = useState(false);
+  const [workOutNotice, setWorkOutNotice] = useState<string | null>(null);
+  const [importStage, setImportStage] = useState<keyof typeof IMPORT_PROGRESS | null>(null);
+  const [importNotice, setImportNotice] = useState<string | null>(null);
+  // Kept until the next import or type change: the notice above them closes itself.
+  const [importWarnings, setImportWarnings] = useState<string[]>([]);
   const [isDeleting, setIsDeleting] = useState(false);
   const [isConfirmingDelete, setIsConfirmingDelete] = useState(false);
   // Inline rather than Alert, which is a no-op on React Native Web — routed
@@ -212,7 +320,13 @@ export function CreatePlanScreen() {
           exercises: [emptyExercise()],
           meals:
             source.meals.length > 0
-              ? source.meals.map((meal) => ({ rowId: newRowId(), id: meal.id, label: meal.label }))
+              ? source.meals.map((meal) => ({
+                  rowId: newRowId(),
+                  id: meal.id,
+                  label: meal.label,
+                  macros: meal.macros,
+                  items: meal.items,
+                }))
               : [emptyMeal()],
         })),
       );
@@ -295,8 +409,14 @@ export function CreatePlanScreen() {
   const removeExercise = (rowId: string) =>
     updateDay({ exercises: day.exercises.filter((row) => row.rowId !== rowId) });
 
-  const updateMeal = (rowId: string, label: string) =>
-    updateDay({ meals: day.meals.map((row) => (row.rowId === rowId ? { ...row, label } : row)) });
+  const updateMeal = (rowId: string, label: string) => {
+    if (macroEdit?.rowId === rowId) setMacroEdit(null);
+    updateDay({
+      meals: day.meals.map((row) =>
+        row.rowId !== rowId || row.label === label ? row : { rowId: row.rowId, id: row.id, label },
+      ),
+    });
+  };
   const addMeal = () => {
     const row = emptyMeal();
     updateDay({ meals: [...day.meals, row] });
@@ -353,10 +473,75 @@ export function CreatePlanScreen() {
     setNotice(`Copied to day ${target + 1}.`);
   };
 
+  // ---- import -------------------------------------------------------------
+
+  const chooseType = (next: PlanType) => {
+    if (next !== type) setImportWarnings([]);
+    setType(next);
+  };
+
+  /** The draft replaces the days. Text fields keep what was typed when the file says nothing. */
+  const applyDraft = (draft: PlanDraft) => {
+    const imported = daysFromDraft(draft, newRowId).map((candidate) => ({
+      ...candidate,
+      exercises: candidate.exercises.length > 0 ? candidate.exercises : [emptyExercise()],
+      meals: candidate.meals.length > 0 ? candidate.meals : [emptyMeal()],
+    }));
+    setType(draft.type);
+    if (draft.title) setTitle(draft.title);
+    if (draft.focus) setFocus(draft.focus);
+    if (draft.summary) setSummary(draft.summary);
+    if (draft.difficulty) setDifficulty(draft.difficulty);
+    setDays(imported.length > 0 ? imported : [emptyDay()]);
+    setSelectedDay(0);
+    setPendingLength(null);
+    setMacroEdit(null);
+    setPicking(null);
+    setWorkOutNotice(null);
+  };
+
+  const importFromFile = async () => {
+    if (importStage) return;
+    const importType = type;
+    if (days.some((candidate) => dayHasContent(candidate, importType))) {
+      const replace = await confirmDestructive({
+        title: 'Replace these days?',
+        message: 'The days in your file take the place of the ones filled in here.',
+        confirmLabel: 'Replace',
+      });
+      if (!replace) return;
+    }
+
+    setImportNotice(null);
+    setImportWarnings([]);
+    setFormError(null);
+    setNotice(null);
+
+    const upload = await pickAndUploadPlanFile(() => setImportStage('uploading'));
+    if (upload.status !== 'uploaded') {
+      setImportStage(null);
+      if (upload.status === 'error') setImportNotice(upload.message);
+      return;
+    }
+
+    setImportStage('reading');
+    try {
+      const draft = await planImportApi.read(upload.key, importType);
+      applyDraft(draft);
+      setImportNotice('Filled in from your file. Check it over — numbers may be wrong.');
+      setImportWarnings(draft.warnings);
+    } catch (error) {
+      // The copy for this route always leaves the manual path open.
+      setImportNotice(describeError(error));
+    } finally {
+      setImportStage(null);
+    }
+  };
+
   // ---- saving -------------------------------------------------------------
 
   /** Returns the content to save, or null after setting the reason it can't be built. */
-  const buildContent = (): WorkoutContent | DietContent | null => {
+  const buildContent = (days: DayDraft[]): WorkoutContent | DietContent | null => {
     if (!focus.trim() || !summary.trim() || (type === 'WORKOUT' && !difficulty.trim())) {
       setFormError(
         type === 'WORKOUT'
@@ -414,10 +599,59 @@ export function CreatePlanScreen() {
         meals: rows.map((row, position) => ({
           id: uniqueId(row.id, index, slugify(row.label, `meal-${position + 1}`), used),
           label: row.label.trim(),
+          ...(row.macros ? { macros: row.macros } : {}),
+          ...(row.items && row.items.length > 0 ? { items: row.items } : {}),
         })),
       };
     });
     return { focus: focus.trim(), summary: summary.trim(), days: dietDays };
+  };
+
+  // ---- meal macros ---------------------------------------------------------
+
+  /** The days with the open numbers applied, or null after marking the field at fault. */
+  const applyMacroEdit = (source: DayDraft[], edit: MacroEdit): DayDraft[] | null => {
+    const result = macrosFromInputs(edit.values);
+    if ('invalid' in result) {
+      setMacroEdit({ ...edit, invalid: result.invalid });
+      const dayIndex = source.findIndex((candidate) => candidate.meals.some((row) => row.rowId === edit.rowId));
+      if (dayIndex >= 0) setSelectedDay(dayIndex);
+      return null;
+    }
+    setMacroEdit(null);
+    // Typed numbers are the coach's own: the foods no longer explain them.
+    return source.map((candidate) => ({
+      ...candidate,
+      meals: candidate.meals.map((row) =>
+        row.rowId !== edit.rowId || sameMacros(row.macros, result.macros)
+          ? row
+          : { rowId: row.rowId, id: row.id, label: row.label, macros: result.macros },
+      ),
+    }));
+  };
+
+  const finishMacroEdit = () => {
+    if (!macroEdit) return;
+    const next = applyMacroEdit(days, macroEdit);
+    if (next) setDays(next);
+  };
+
+  const workOutDay = async () => {
+    const dayIndex = selectedDay;
+    const pick = (row: MealRow, index: number) => index === dayIndex && shouldWorkOut(row, true);
+    const labels = labelsToWorkOut(days, pick);
+    if (labels.length === 0) return;
+    setWorkOutNotice(null);
+    setIsWorkingOut(true);
+    try {
+      const parsed = await nutritionApi.parseMeals(labels);
+      // Against the rows as they are now: a label changed meanwhile no longer matches.
+      setDays((current) => withWorkedOut(current, parsed, pick));
+    } catch (error) {
+      setWorkOutNotice(workOutError(error));
+    } finally {
+      setIsWorkingOut(false);
+    }
   };
 
   const handleSave = async () => {
@@ -429,11 +663,34 @@ export function CreatePlanScreen() {
       return;
     }
 
-    const content = buildContent();
-    if (!content) return;
+    let source = days;
+    if (macroEdit) {
+      const applied = applyMacroEdit(source, macroEdit);
+      if (!applied) {
+        setFormError('Check the numbers on the meal you’re editing.');
+        return;
+      }
+      source = applied;
+      setDays(source);
+    }
+    if (!buildContent(source)) return;
 
     try {
       setIsSaving(true);
+      // Meals never worked out are worked out now. If that fails or is slow,
+      // the plan saves without them: they are an extra, not part of the plan.
+      const fresh = (row: MealRow) => shouldWorkOut(row, false);
+      const labels = type === 'DIET' ? labelsToWorkOut(source, fresh) : [];
+      if (labels.length > 0) {
+        const parsed = await parseWithin(labels, SAVE_PARSE_WAIT_MS);
+        if (parsed) {
+          source = withWorkedOut(source, parsed, fresh);
+          setDays(source);
+        }
+      }
+      const content = buildContent(source);
+      if (!content) return;
+
       if (mode === 'edit' && planId) {
         await planApi.update(planId, {
           title: title.trim(),
@@ -526,6 +783,75 @@ export function CreatePlanScreen() {
 
   const itemCount = type === 'WORKOUT' ? day.exercises.filter((row) => row.name.trim()).length : day.meals.filter((row) => row.label.trim()).length;
 
+  const dayMeals = day.meals.filter((row) => row.label.trim());
+  const dayTotal = sumMacros(dayMeals.map((row) => row.macros));
+  const dayTotalIsPartial = dayMeals.some((row) => !row.macros);
+  const canWorkOutDay = day.meals.some((row) => shouldWorkOut(row, true));
+
+  /** A meal's numbers: what they are, where they came from, and the fields to change them. */
+  const mealMacros = (row: MealRow) => {
+    if (type !== 'DIET' || !row.label.trim()) return null;
+    const missing = foodsNeedingNumbers(row.items);
+    const editing = macroEdit?.rowId === row.rowId ? macroEdit : null;
+
+    if (editing) {
+      return (
+        <View style={styles.macroEditor}>
+          <MacroFields
+            values={editing.values}
+            invalid={editing.invalid}
+            mealLabel={row.label}
+            onChange={(key, text) =>
+              setMacroEdit({ ...editing, values: { ...editing.values, [key]: text }, invalid: null })
+            }
+          />
+          {editing.invalid ? (
+            <ThemedText type="meta" themeColor="danger">
+              {macroFieldError(editing.invalid)}
+            </ThemedText>
+          ) : null}
+          <View style={styles.macroActions}>
+            <Button label="Cancel" variant="ghost" size="sm" onPress={() => setMacroEdit(null)} />
+            <Button label="Done" variant="secondary" size="sm" onPress={finishMacroEdit} />
+          </View>
+        </View>
+      );
+    }
+
+    if (!row.macros && missing.length === 0 && isReadOnly) return null;
+    return (
+      <View style={styles.macroSummary}>
+        {row.macros ? (
+          <>
+            <ThemedText type="meta" themeColor="textSecondary">
+              {macroLine(row.macros)}
+            </ThemedText>
+            <ThemedText type="meta" themeColor="textMuted">
+              {row.items ? 'Worked out from your text with the food table. An estimate: edit it if it’s off.' : 'Your numbers.'}
+            </ThemedText>
+          </>
+        ) : null}
+        {missing.length > 0 ? (
+          <ThemedText type="meta" themeColor="textSecondary">
+            {`Needs a number: ${missing.join(', ')}`}
+          </ThemedText>
+        ) : null}
+        {isReadOnly ? null : (
+          <Pressable
+            accessibilityRole="button"
+            accessibilityLabel={`${row.macros ? 'Edit' : 'Add'} the numbers for ${row.label}`}
+            hitSlop={Spacing.twoHalf}
+            onPress={() => setMacroEdit({ rowId: row.rowId, values: macroInputsFrom(row.macros), invalid: null })}
+            style={styles.macroLink}>
+            <ThemedText type="small" themeColor="primary">
+              {row.macros ? 'Edit numbers' : 'Add numbers'}
+            </ThemedText>
+          </Pressable>
+        )}
+      </View>
+    );
+  };
+
   const pickingText =
     picking?.kind === 'exercise'
       ? (day.exercises.find((row) => row.rowId === picking.rowId)?.name ?? '')
@@ -547,7 +873,7 @@ export function CreatePlanScreen() {
               { borderColor: theme.border },
               type === 'WORKOUT' && { backgroundColor: theme.primary, borderColor: theme.primary },
             ]}
-            onPress={() => setType('WORKOUT')}>
+            onPress={() => chooseType('WORKOUT')}>
             <ThemedText type="smallBold" themeColor={type === 'WORKOUT' ? 'onPrimary' : 'textPrimary'}>
               Workout
             </ThemedText>
@@ -558,11 +884,46 @@ export function CreatePlanScreen() {
               { borderColor: theme.border },
               type === 'DIET' && { backgroundColor: theme.primary, borderColor: theme.primary },
             ]}
-            onPress={() => setType('DIET')}>
+            onPress={() => chooseType('DIET')}>
             <ThemedText type="smallBold" themeColor={type === 'DIET' ? 'onPrimary' : 'textPrimary'}>
               Diet
             </ThemedText>
           </Pressable>
+        </View>
+      ) : null}
+
+      {/* Import only starts a plan. Nothing saves until the coach presses Save. */}
+      {mode === 'create' ? (
+        <View style={styles.importBlock}>
+          <Button
+            label="Import from a file"
+            variant="secondary"
+            icon={IMPORT_ICON}
+            onPress={importFromFile}
+            loading={importStage !== null}
+            disabled={importStage !== null || isSaving}
+            fullWidth
+          />
+          <ThemedText type="meta" themeColor="textMuted" accessibilityLiveRegion="polite">
+            {importStage
+              ? IMPORT_PROGRESS[importStage]
+              : `A PDF, a photo, an Excel sheet (.xlsx) or a CSV of your ${type === 'WORKOUT' ? 'workout' : 'diet'} plan.`}
+          </ThemedText>
+          <InlineNotice message={importNotice} onDismiss={() => setImportNotice(null)} />
+          {importWarnings.length > 0 ? (
+            <Callout>
+              <View style={styles.importWarnings}>
+                <ThemedText type="smallBold" themeColor="calloutText">
+                  Check these from your file
+                </ThemedText>
+                {importWarnings.map((warning) => (
+                  <ThemedText key={warning} type="small" themeColor="calloutText">
+                    • {warning}
+                  </ThemedText>
+                ))}
+              </View>
+            </Callout>
+          ) : null}
         </View>
       ) : null}
 
@@ -815,33 +1176,58 @@ export function CreatePlanScreen() {
                     </View>
                   ))
                 : day.meals.map((row) => (
-                    <View key={row.rowId} style={styles.rowEditor}>
-                      {isReadOnly ? (
-                        <TextField
-                          style={styles.rowInput}
-                          placeholder={placeholderFor('e.g. Breakfast: eggs, toast, fruit')}
-                          value={row.label}
-                          editable={false}
-                        />
-                      ) : (
-                        <View style={styles.rowInput}>
-                          <PickerField
+                    <View key={row.rowId} style={styles.mealBlock}>
+                      <View style={styles.rowEditor}>
+                        {isReadOnly ? (
+                          <TextField
+                            style={styles.rowInput}
+                            placeholder={placeholderFor('e.g. Breakfast: eggs, toast, fruit')}
                             value={row.label}
-                            placeholder="e.g. Breakfast: eggs, toast, fruit"
-                            accessibilityLabel="Meal"
-                            onPress={() => setPicking({ kind: 'meal', rowId: row.rowId })}
+                            editable={false}
                           />
-                        </View>
-                      )}
-                      {isReadOnly ? null : (
-                        <Pressable onPress={() => removeMeal(row.rowId)} style={styles.removeButton}>
-                          <ThemedText type="small" themeColor="danger">
-                            Remove
-                          </ThemedText>
-                        </Pressable>
-                      )}
+                        ) : (
+                          <View style={styles.rowInput}>
+                            <PickerField
+                              value={row.label}
+                              placeholder="e.g. Breakfast: eggs, toast, fruit"
+                              accessibilityLabel="Meal"
+                              onPress={() => setPicking({ kind: 'meal', rowId: row.rowId })}
+                            />
+                          </View>
+                        )}
+                        {isReadOnly ? null : (
+                          <Pressable onPress={() => removeMeal(row.rowId)} style={styles.removeButton}>
+                            <ThemedText type="small" themeColor="danger">
+                              Remove
+                            </ThemedText>
+                          </Pressable>
+                        )}
+                      </View>
+                      {mealMacros(row)}
                     </View>
                   ))}
+
+              {type === 'DIET' && dayTotal ? (
+                <ThemedText type="meta" themeColor="textSecondary">
+                  {`Day total${dayTotalIsPartial ? ' of meals with numbers' : ''}: ${macroLine(dayTotal)}`}
+                </ThemedText>
+              ) : null}
+
+              {type === 'DIET' && !isReadOnly && canWorkOutDay ? (
+                <View style={styles.workOut}>
+                  <Button
+                    label="Work out macros"
+                    variant="secondary"
+                    size="sm"
+                    onPress={workOutDay}
+                    loading={isWorkingOut}
+                  />
+                  <ThemedText type="meta" themeColor="textMuted">
+                    From the food table, using the amounts in your text. Check them before you save.
+                  </ThemedText>
+                </View>
+              ) : null}
+              <InlineNotice message={workOutNotice} onDismiss={() => setWorkOutNotice(null)} />
 
               {isReadOnly ? null : (
                 <Pressable
@@ -877,6 +1263,7 @@ export function CreatePlanScreen() {
                 label={mode === 'edit' ? 'Save changes' : 'Create plan'}
                 onPress={handleSave}
                 loading={isSaving}
+                disabled={importStage !== null}
                 fullWidth
               />
 
@@ -982,6 +1369,12 @@ const styles = StyleSheet.create({
     flexDirection: 'row',
     gap: Spacing.two,
   },
+  importBlock: {
+    gap: Spacing.two,
+  },
+  importWarnings: {
+    gap: Spacing.one,
+  },
   typePill: {
     flex: 1,
     borderWidth: 1,
@@ -1021,6 +1414,30 @@ const styles = StyleSheet.create({
     flexDirection: 'row',
     gap: Spacing.two,
     alignItems: 'center',
+  },
+  mealBlock: {
+    gap: Spacing.one,
+  },
+  macroSummary: {
+    gap: Spacing.half,
+    paddingHorizontal: Spacing.one,
+  },
+  macroLink: {
+    alignSelf: 'flex-start',
+    paddingVertical: Spacing.one,
+  },
+  macroEditor: {
+    gap: Spacing.two,
+    paddingVertical: Spacing.one,
+  },
+  macroActions: {
+    flexDirection: 'row',
+    justifyContent: 'flex-end',
+    gap: Spacing.two,
+  },
+  workOut: {
+    gap: Spacing.one,
+    alignItems: 'flex-start',
   },
   rowInput: {
     flex: 1,

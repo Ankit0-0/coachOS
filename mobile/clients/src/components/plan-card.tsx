@@ -8,7 +8,8 @@ import { Card } from '@/components/ui/card';
 import { Chip } from '@/components/ui/pill';
 import { Spacing } from '@/constants/theme';
 import { useTheme } from '@/hooks/use-theme';
-import { IconTile, ProgressBar } from '@coachos/theme';
+import { formatAmount, macroRingValues, macroSummary, type Macros } from '@/lib/macros';
+import { IconTile, MacroRing, ProgressBar } from '@coachos/theme';
 
 type SymbolName = ComponentProps<typeof SymbolView>['name'];
 
@@ -32,6 +33,8 @@ export type HomePlanCard = {
   progressPercent: number;
   /** "3 of 12 sets done today". */
   progressLabel: string;
+  /** Today's planned and eaten macros; null or absent when the plan has none. */
+  macros?: { planned: Macros; eaten: Macros } | null;
 };
 
 type PlanCardProps = {
@@ -88,12 +91,25 @@ export function PlanCard({ plan }: PlanCardProps) {
           // Scheduled rest, so no empty bar that reads as a missed day.
           <Chip label="Rest day" tone="neutral" />
         ) : (
-          <ProgressBar
-            value={percent / 100}
-            color={isDiet ? 'chartDiet' : 'chartWorkout'}
-            label={plan.progressLabel}
-            detail={`${percent}%`}
-          />
+          <View style={styles.progressRow}>
+            <View style={styles.progressBar}>
+              <ProgressBar
+                value={percent / 100}
+                color={isDiet ? 'chartDiet' : 'chartWorkout'}
+                label={plan.progressLabel}
+                detail={`${percent}%`}
+              />
+            </View>
+            {plan.macros ? (
+              <MacroRing
+                size={56}
+                rings={macroRingValues(plan.macros.eaten, plan.macros.planned)}
+                centerValue={formatAmount(plan.macros.eaten.kcal)}
+                centerLabel="kcal"
+                accessibilityLabel={macroSummary(plan.macros.eaten, plan.macros.planned)}
+              />
+            ) : null}
+          </View>
         )}
       </Card>
     </Pressable>
@@ -126,5 +142,14 @@ const styles = StyleSheet.create({
     flexDirection: 'row',
     flexWrap: 'wrap',
     gap: Spacing.two,
+  },
+  progressRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: Spacing.three,
+  },
+  progressBar: {
+    flex: 1,
+    minWidth: 0,
   },
 });

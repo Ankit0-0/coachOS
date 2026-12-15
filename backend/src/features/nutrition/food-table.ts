@@ -10,13 +10,14 @@ import lunr from "lunr";
  */
 
 export type FoodMacros = { kcal: number; proteinG: number; fatG: number; carbG: number; fibreG: number };
-export type FoodMatch = { code: string; name: string; per100g: FoodMacros; confidence: number };
+export type FoodMatch = { code: string; name: string; group: string; per100g: FoodMacros; confidence: number };
 
 /** The columns used. `enerc` is kilojoules, not kilocalories. */
 type IfctRow = {
   code: string;
   name: string;
   lang: string;
+  grup: string;
   enerc: number;
   protcnt: number;
   fatce: number;
@@ -101,7 +102,7 @@ function normalise(query: string): string {
 }
 
 function matchOf(row: IfctRow, confidence: number): FoodMatch {
-  return { code: row.code, name: row.name, per100g: per100gOf(row), confidence };
+  return { code: row.code, name: row.name, group: row.grup, per100g: per100gOf(row), confidence };
 }
 
 /** Best match for a food name, or null when nothing clears the threshold. */

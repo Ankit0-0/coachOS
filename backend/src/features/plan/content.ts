@@ -22,9 +22,25 @@ export type Exercise = {
   rest?: string;
 };
 
+/** Grams, except kcal. */
+export type MacroValues = { kcal: number; proteinG: number; fatG: number; carbG: number; fibreG: number };
+
+/** One food a meal label parsed into. `grams` and `matchedCode` are null where the table had no answer. */
+export type MealItem = {
+  food: string;
+  quantity: number;
+  unit: string;
+  grams: number | null;
+  matchedCode: string | null;
+};
+
 export type Meal = {
   id: string;
   label: string;
+  /** Per-meal targets. Absent on every plan written before this feature. */
+  macros?: MacroValues;
+  /** What the label parsed into, so the coach can correct an item, not the total. */
+  items?: MealItem[];
 };
 
 export type WorkoutDay = {
@@ -95,10 +111,51 @@ function normalizeExercise(value: unknown, index: number): Exercise | null {
   };
 }
 
+function nonNegative(value: unknown): number | null {
+  return typeof value === "number" && Number.isFinite(value) && value >= 0 ? value : null;
+}
+
+/** All five numbers or nothing: a partial set would read as zeros. */
+function normalizeMacros(value: unknown): MacroValues | null {
+  const row = asRecord(value);
+  if (!row) return null;
+  const kcal = nonNegative(row.kcal);
+  const proteinG = nonNegative(row.proteinG);
+  const fatG = nonNegative(row.fatG);
+  const carbG = nonNegative(row.carbG);
+  const fibreG = nonNegative(row.fibreG);
+  if (kcal === null || proteinG === null || fatG === null || carbG === null || fibreG === null) return null;
+  return { kcal, proteinG, fatG, carbG, fibreG };
+}
+
+function normalizeMealItem(value: unknown): MealItem | null {
+  const row = asRecord(value);
+  if (!row) return null;
+  const food = text(row.food).trim();
+  const quantity = nonNegative(row.quantity);
+  if (!food || quantity === null || quantity === 0) return null;
+  return {
+    food,
+    quantity,
+    unit: text(row.unit) || "piece",
+    grams: nonNegative(row.grams),
+    matchedCode: text(row.matchedCode) || null,
+  };
+}
+
 function normalizeMeal(value: unknown, index: number): Meal | null {
   const row = asRecord(value);
   if (!row) return null;
-  return { id: text(row.id) || `meal-${index + 1}`, label: text(row.label) };
+  const macros = normalizeMacros(row.macros);
+  const items = Array.isArray(row.items)
+    ? row.items.map(normalizeMealItem).filter((item): item is MealItem => item !== null)
+    : [];
+  return {
+    id: text(row.id) || `meal-${index + 1}`,
+    label: text(row.label),
+    ...(macros ? { macros } : {}),
+    ...(items.length > 0 ? { items } : {}),
+  };
 }
 
 function normalizeWorkoutDay(value: unknown, index: number): WorkoutDay {

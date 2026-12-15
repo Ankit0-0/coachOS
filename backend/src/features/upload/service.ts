@@ -100,10 +100,11 @@ export async function createPresignedUpload(
   // script or an HTML file in the bucket.
   //
   // KNOWN LIMITATION: a presigned PUT cannot enforce a maximum object size.
-  // Size is capped in the apps before upload (~5MB). If that ever needs to be
-  // enforced server-side, the upgrade path is `createPresignedPost` with a
-  // `content-length-range` condition, which changes the client from a single
-  // PUT to a multipart POST — hence not done here.
+  // Size is capped in the apps before upload (~5MB for images, 10MB for an
+  // import). Where the server reads an object back, `getObjectBytes` checks
+  // its size first. Enforcing it at upload would mean `createPresignedPost`
+  // with a `content-length-range` condition, which changes the client from a
+  // single PUT to a multipart POST — hence not done here.
   const command = new PutObjectCommand({
     Bucket: config.bucket,
     Key: key,
@@ -133,6 +134,11 @@ export async function createPresignedUpload(
  */
 export function isOwnedKey(key: string, userId: string): boolean {
   return key.startsWith(`users/${userId}/`);
+}
+
+/** Whether a key names an image, for the fields the apps render as one. Documents are imports only. */
+export function isImageKey(key: string): boolean {
+  return /\.(jpg|png|webp)$/.test(key);
 }
 
 /**
@@ -196,6 +202,27 @@ export async function putObject(key: string, body: Buffer, contentType: AllowedC
   await s3Client(config).send(
     new PutObjectCommand({ Bucket: config.bucket, Key: key, Body: body, ContentType: contentType }),
   );
+}
+
+/**
+ * An object's bytes, for the server to read an upload itself. Throws
+ * OBJECT_TOO_LARGE past `maxBytes` without reading the body: presigned PUTs
+ * don't cap size, so this is where size is enforced.
+ */
+export async function getObjectBytes(
+  key: string,
+  maxBytes: number,
+): Promise<{ contentType: string; bytes: Buffer }> {
+  const config = readConfig();
+  if (!config) throw new Error("S3_NOT_CONFIGURED");
+  const object = await s3Client(config).send(new GetObjectCommand({ Bucket: config.bucket, Key: key }));
+  if (!object.Body || object.ContentLength === undefined || object.ContentLength > maxBytes) {
+    object.Body?.transformToWebStream().cancel().catch(() => undefined);
+    throw new Error("OBJECT_TOO_LARGE");
+  }
+  const bytes = Buffer.from(await object.Body.transformToByteArray());
+  if (bytes.length > maxBytes) throw new Error("OBJECT_TOO_LARGE");
+  return { contentType: object.ContentType ?? "application/octet-stream", bytes };
 }
 
 /** Removes one object: a cleared photo key, or a script undoing its own upload. */

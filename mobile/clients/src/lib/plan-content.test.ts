@@ -45,6 +45,17 @@ describe('parseDietContent', () => {
     });
     expect(content?.days[0]).toMatchObject({ dayIndex: 0, calories: '1950', meals: [{ id: 'm1', label: 'Poha' }] });
   });
+
+  it('keeps a meal\'s macros, and drops a partial set rather than reading zeros', () => {
+    const macros = { kcal: 300, proteinG: 12, fatG: 8, carbG: 45, fibreG: 3 };
+    const content = parseDietContent({
+      days: [{ meals: [{ id: 'm1', label: 'Poha', macros }, { id: 'm2', label: 'Tea', macros: { kcal: 40 } }] }],
+    });
+    expect(content?.days[0]?.meals).toEqual([
+      { id: 'm1', label: 'Poha', macros },
+      { id: 'm2', label: 'Tea' },
+    ]);
+  });
 });
 
 describe('workoutExercisesFrom', () => {

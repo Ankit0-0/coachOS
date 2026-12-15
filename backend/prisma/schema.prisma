@@ -344,8 +344,48 @@ model CheckIn {
   createdAt        DateTime @default(now())
   updatedAt        DateTime @updatedAt
 
+  mealMacros MealMacros[]
+
   @@unique([assignmentId, date])
   @@index([assignmentId])
+}
+
+/// Macros for one meal or one day. Grams, except kcal.
+/// Stored rather than recomputed so a plan edit never rewrites history.
+model MealMacros {
+  id String @id @default(cuid())
+
+  checkInId String
+  checkIn   CheckIn @relation(fields: [checkInId], references: [id], onDelete: Cascade)
+
+  /// The meal's item id inside the plan's content JSON.
+  mealItemId String
+
+  kcal     Float
+  proteinG Float
+  fatG     Float
+  carbG    Float
+  fibreG   Float
+
+  /// PLANNED   — the coach's numbers, nothing was estimated from a photo
+  /// ESTIMATED — adjusted from the client's photo
+  /// COACH     — the coach typed these in and they are final
+  source MacroSource @default(PLANNED)
+
+  /// What the stages produced, for the "how was this worked out" sheet:
+  /// [{ food, grams, matchedName, portionEaten, kcal, proteinG, fatG, carbG }]
+  breakdown Json?
+
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  @@unique([checkInId, mealItemId])
+}
+
+enum MacroSource {
+  PLANNED
+  ESTIMATED
+  COACH
 }
 
 model WeightEntry {

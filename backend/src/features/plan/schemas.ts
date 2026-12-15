@@ -1,5 +1,6 @@
 import { z } from "zod";
 
+import { MEASURE_UNITS } from "../nutrition/household-measures.js";
 import { MAX_CYCLE_LENGTH_DAYS, MIN_CYCLE_LENGTH_DAYS } from "./content.js";
 import { MAX_SCHEDULE_DAYS } from "./schedule.js";
 
@@ -18,9 +19,32 @@ export const exerciseSchema = z.object({
   rest: z.string().max(50).optional(),
 });
 
+/** Grams, except kcal. Bounds are far past any one meal, only there to stop nonsense. */
+export const mealMacrosSchema = z.object({
+  kcal: z.number().min(0).max(10_000),
+  proteinG: z.number().min(0).max(2_000),
+  fatG: z.number().min(0).max(2_000),
+  carbG: z.number().min(0).max(2_000),
+  fibreG: z.number().min(0).max(2_000),
+});
+
+export const mealItemSchema = z.object({
+  food: z.string().trim().min(1).max(100),
+  quantity: z.number().positive().max(10_000),
+  unit: z.enum(MEASURE_UNITS),
+  grams: z.number().min(0).max(10_000).nullable(),
+  matchedCode: z.string().min(1).max(20).nullable(),
+});
+
+/**
+ * `macros` and `items` are optional: plans written before them, and older app
+ * builds, send neither.
+ */
 export const mealSchema = z.object({
   id: z.string().min(1).max(100),
   label: z.string().min(1).max(200),
+  macros: mealMacrosSchema.optional(),
+  items: z.array(mealItemSchema).max(20).optional(),
 });
 
 /**

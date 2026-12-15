@@ -17,6 +17,8 @@ import {
   coachDietItemRouter,
   coachExerciseRouter,
 } from "./features/library/routes.js";
+import { clientNutritionRouter, coachNutritionRouter } from "./features/nutrition/routes.js";
+import { coachPlanImportRouter } from "./features/plan-import/routes.js";
 import { clientSubscriptionRouter, coachSubscriptionRouter } from "./features/subscription/routes.js";
 import { clientScheduleRouter, coachAssignmentRouter, coachPlanRouter } from "./features/plan/routes.js";
 import { clientProfileRouter, coachProfileRouter } from "./features/profile/routes.js";
@@ -52,10 +54,13 @@ router.use("/coach/profile", coachProfileRouter);
 router.use("/coach/sessions", coachSessionRouter);
 // Legacy: coach builds up to c52e68b book here; served from sessions.
 router.use("/coach/calls", legacyCoachCallRouter);
+router.use("/coach/nutrition", coachNutritionRouter);
+router.use("/coach/plan-imports", coachPlanImportRouter);
 router.use("/client/profile", clientProfileRouter);
 router.use("/client/schedule", clientScheduleRouter);
 router.use("/client/sessions", clientSessionRouter);
 router.use("/client/subscription", clientSubscriptionRouter);
+router.use("/client/nutrition", clientNutritionRouter);
 router.use("/client/coaches", clientDirectoryRouter);
 router.use("/client/coach-requests", clientCoachRequestRouter);
 router.use("/coach/coach-requests", coachCoachRequestRouter);

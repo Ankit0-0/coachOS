@@ -24,6 +24,8 @@ import { dayOfMonth, longDateLabel, monthRange, shiftMonth, todayKey, type Calen
 import { confirmDestructive } from '@/lib/confirm';
 import { pickAndUploadImage } from '@/lib/image-upload';
 import { useOpenPhotoViewer } from '@/lib/photo-viewer';
+import { summariseDay } from '@/lib/macros';
+import { dietDayOf, type DietPlanMeal } from '@/lib/plan-content';
 import { parseWeightInput } from '@/lib/weight';
 import { DEFAULT_WEIGHT_RANGE, weightRangeDates, type WeightRangeKey } from '@/lib/weight-range';
 import { TextField } from '@coachos/theme';
@@ -162,7 +164,10 @@ export function HistoryScreen() {
         : current,
     );
 
-  const scheduleByDate = new Map<string, { workoutTotal: number; dietTotal: number; isRestDay: boolean; workoutIds: string[]; dietIds: string[] }>();
+  const scheduleByDate = new Map<
+    string,
+    { workoutTotal: number; dietTotal: number; isRestDay: boolean; workoutIds: string[]; dietIds: string[]; dietMeals: DietPlanMeal[] }
+  >();
   for (const entry of schedule.entries) {
     const row = scheduleByDate.get(entry.date) ?? {
       workoutTotal: 0,
@@ -170,6 +175,7 @@ export function HistoryScreen() {
       isRestDay: false,
       workoutIds: [] as string[],
       dietIds: [] as string[],
+      dietMeals: [] as DietPlanMeal[],
     };
     if (entry.type === 'WORKOUT') {
       row.workoutTotal = entry.itemCount;
@@ -178,6 +184,7 @@ export function HistoryScreen() {
     } else {
       row.dietTotal = entry.itemCount;
       row.dietIds = entry.itemIds;
+      row.dietMeals = dietDayOf(entry)?.meals ?? [];
     }
     scheduleByDate.set(entry.date, row);
   }
@@ -201,6 +208,7 @@ export function HistoryScreen() {
     const scheduled = scheduleByDate.get(dateKey);
     const workoutCheckIn = workoutCheckIns.find((checkIn) => dayOfMonth(checkIn.date) === day);
     const dietCheckIn = dietCheckIns.find((checkIn) => dayOfMonth(checkIn.date) === day);
+    const macros = summariseDay(scheduled?.dietMeals ?? [], dietCheckIn?.completedItemIds ?? [], dietCheckIn?.mealMacros);
     return {
       date: day,
       workoutCompleted: countScheduled(workoutCheckIn, scheduled?.workoutIds ?? []),
@@ -208,8 +216,10 @@ export function HistoryScreen() {
       dietCompleted: countScheduled(dietCheckIn, scheduled?.dietIds ?? []),
       dietTotal: scheduled?.dietTotal ?? 0,
       isRestDay: scheduled?.isRestDay ?? false,
+      ...(macros ? { macroCompleted: macros.eaten.kcal, macroTotal: macros.planned.kcal } : {}),
     };
   });
+  const showsMacros = dailyActivity.some((entry) => (entry.macroTotal ?? 0) > 0);
 
   const today = todayKey();
   // Past days and today open; the future has nothing to show.
@@ -476,6 +486,12 @@ export function HistoryScreen() {
                   <ThemedText type="small" themeColor="textSecondary">Diet</ThemedText>
                 </View>
               ) : null}
+              {showsMacros ? (
+                <View style={styles.legendItem}>
+                  <View style={[styles.legendDot, styles.macroDot, { backgroundColor: theme.chartDiet }]} />
+                  <ThemedText type="small" themeColor="textSecondary">Calories eaten</ThemedText>
+                </View>
+              ) : null}
             </View>
 
             <MonthlyActivityCalendar
@@ -530,10 +546,13 @@ const styles = StyleSheet.create({
   summaryText: { marginBottom: Spacing.one },
   legendRow: {
     flexDirection: 'row',
+    flexWrap: 'wrap',
     justifyContent: 'flex-end',
     gap: Spacing.two,
     marginBottom: Spacing.one,
   },
   legendItem: { flexDirection: 'row', alignItems: 'center', gap: Spacing.one + Spacing.half },
   legendDot: { width: 10, height: 10, borderRadius: Radii.pill },
+  /** Matches the calendar's inner macro ring. */
+  macroDot: { opacity: 0.7 },
 });

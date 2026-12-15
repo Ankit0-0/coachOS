@@ -1,6 +1,6 @@
 import React from 'react';
 import { Pressable, StyleSheet, View } from 'react-native';
-import Svg, { Circle } from 'react-native-svg';
+import Svg, { Circle, G } from 'react-native-svg';
 
 import { ThemedText } from '@/components/themed-text';
 import { Radii, Spacing } from '@/constants/theme';
@@ -14,7 +14,14 @@ export type DailyActivity = {
   dietTotal: number;
   /** A scheduled rest day: marked as rest, never as an unfilled ring. */
   isRestDay?: boolean;
+  /** Eaten and planned kcal, for days whose plan has macros; without them two rings are drawn. */
+  macroCompleted?: number;
+  macroTotal?: number;
 };
+
+/** Radii in the 28-unit cell, outermost first. A third ring needs thinner strokes to keep gaps. */
+const TWO_RINGS = { radii: [9, 6], stroke: 2.5, track: 2 };
+const THREE_RINGS = { radii: [9, 6.5, 4], stroke: 2, track: 1.5 };
 
 type MonthlyActivityCalendarProps = {
   entries: DailyActivity[];
@@ -72,21 +79,28 @@ export function MonthlyActivityCalendar({
           const entry = entries.find((item) => item.date === dayNumber);
           const workoutPct = entry ? entry.workoutCompleted / Math.max(entry.workoutTotal, 1) : 0;
           const dietPct = entry ? entry.dietCompleted / Math.max(entry.dietTotal, 1) : 0;
+          const hasMacros = (entry?.macroTotal ?? 0) > 0;
+          // Over the plan still draws a full ring, never a warning.
+          const macroPct = hasMacros ? Math.min(1, (entry?.macroCompleted ?? 0) / (entry?.macroTotal ?? 1)) : 0;
           const hasWorkout = workoutPct > 0;
           const hasDiet = dietPct > 0;
-          const isActive = hasWorkout || hasDiet;
+          const isActive = hasWorkout || hasDiet || macroPct > 0;
           // Rest is a plan state, not a miss — unless something was logged
           // anyway, in which case show what was done.
           const isRest = Boolean(entry?.isRestDay) && !isActive;
           const isPressable = onDayPress !== undefined && dayNumber <= lastPressableDay;
           const summary = isRest
             ? 'rest day'
-            : `workout ${Math.round(workoutPct * 100)}%, diet ${Math.round(dietPct * 100)}%`;
+            : `workout ${Math.round(workoutPct * 100)}%, diet ${Math.round(dietPct * 100)}%${
+                hasMacros ? `, ${Math.round(macroPct * 100)}% of planned calories` : ''
+              }`;
 
-          const ringRadius = 9;
-          const ringCircumference = 2 * Math.PI * ringRadius;
-          const workoutDash = ringCircumference * workoutPct;
-          const dietDash = ringCircumference * dietPct;
+          const geometry = hasMacros ? THREE_RINGS : TWO_RINGS;
+          const rings = [
+            { pct: workoutPct, color: theme.chartWorkout, opacity: 1, trackOpacity: 0.5 },
+            { pct: dietPct, color: theme.chartDiet, opacity: 1, trackOpacity: 0.45 },
+            ...(hasMacros ? [{ pct: macroPct, color: theme.chartDiet, opacity: 0.7, trackOpacity: 0.4 }] : []),
+          ];
 
           return (
             <Pressable
@@ -101,40 +115,38 @@ export function MonthlyActivityCalendar({
                   <View style={[styles.restDayMark, { backgroundColor: theme.chartEmpty }]} />
                 ) : isActive ? (
                   <Svg width={28} height={28} viewBox="0 0 28 28">
-                    <Circle cx={14} cy={14} r={9} fill="none" stroke={theme.chartEmpty} strokeWidth={2} opacity={0.5} />
-                    <Circle
-                      cx={14}
-                      cy={14}
-                      r={9}
-                      fill="none"
-                      stroke={theme.chartWorkout}
-                      strokeWidth={2.5}
-                      strokeDasharray={`${ringCircumference} ${ringCircumference}`}
-                      strokeDashoffset={ringCircumference - workoutDash}
-                      strokeLinecap="round"
-                      transform="rotate(-90 14 14)"
-                    />
-                    <Circle
-                      cx={14}
-                      cy={14}
-                      r={6}
-                      fill="none"
-                      stroke={theme.chartEmpty}
-                      strokeWidth={2}
-                      opacity={0.45}
-                    />
-                    <Circle
-                      cx={14}
-                      cy={14}
-                      r={6}
-                      fill="none"
-                      stroke={theme.chartDiet}
-                      strokeWidth={2.5}
-                      strokeDasharray={`${ringCircumference} ${ringCircumference}`}
-                      strokeDashoffset={ringCircumference - dietDash}
-                      strokeLinecap="round"
-                      transform="rotate(-90 14 14)"
-                    />
+                    {rings.map((ring, index) => {
+                      const radius = geometry.radii[index] ?? 0;
+                      const circumference = 2 * Math.PI * radius;
+                      return (
+                        <G key={index}>
+                          <Circle
+                            cx={14}
+                            cy={14}
+                            r={radius}
+                            fill="none"
+                            stroke={theme.chartEmpty}
+                            strokeWidth={geometry.track}
+                            opacity={ring.trackOpacity}
+                          />
+                          {ring.pct > 0 ? (
+                            <Circle
+                              cx={14}
+                              cy={14}
+                              r={radius}
+                              fill="none"
+                              stroke={ring.color}
+                              strokeWidth={geometry.stroke}
+                              strokeDasharray={`${circumference} ${circumference}`}
+                              strokeDashoffset={circumference * (1 - Math.min(1, ring.pct))}
+                              strokeLinecap="round"
+                              opacity={ring.opacity}
+                              transform="rotate(-90 14 14)"
+                            />
+                          ) : null}
+                        </G>
+                      );
+                    })}
                   </Svg>
                 ) : (
                   <View style={[styles.emptyDayCircle, { borderColor: theme.chartEmpty }]} />

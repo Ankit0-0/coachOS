@@ -118,6 +118,22 @@ describe("OpenAI-compatible AI provider", () => {
     expect(fetchMock).toHaveBeenCalledTimes(1);
   });
 
+  it("lets one request set its own deadline", async () => {
+    const fetchMock = vi.fn(
+      (_url: string, init: RequestInit) =>
+        new Promise<Response>((_resolve, reject) => {
+          init.signal?.addEventListener("abort", () => reject(init.signal?.reason));
+        }),
+    );
+    vi.stubGlobal("fetch", fetchMock);
+
+    const started = Date.now();
+    const result = await provider({ timeoutMs: 60_000 }).complete({ ...request, timeoutMs: 30 }, validate);
+
+    expect(result).toEqual({ status: "unavailable" });
+    expect(Date.now() - started).toBeLessThan(5_000);
+  });
+
   it("sends images to the vision model as data URLs", async () => {
     const fetchMock = vi.fn(async (_url: string, _init: RequestInit) => completion('{"items":[]}'));
     vi.stubGlobal("fetch", fetchMock);

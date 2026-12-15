@@ -1,8 +1,8 @@
-import { Prisma, type CheckIn, type WeightEntry } from "@prisma/client";
+import { Prisma, type CheckIn, type MealMacros, type WeightEntry } from "@prisma/client";
 
 import { getLogger } from "../../config/logger.js";
 import { prisma } from "../../config/prisma.config.js";
-import { deleteObject, getSignedReadUrl, getSignedReadUrlMap, isOwnedKey } from "../upload/service.js";
+import { deleteObject, getSignedReadUrl, getSignedReadUrlMap, isImageKey, isOwnedKey } from "../upload/service.js";
 import { normalizePlanContent } from "../plan/content.js";
 import { cycleStartDate } from "../plan/schedule.js";
 import * as messages from "../notification/messages.js";
@@ -25,7 +25,7 @@ export function dateKey(value: Date): DateString {
  * the naming difference is deliberate, so it stays obvious which side of the
  * wire you are looking at.
  */
-export async function serializeCheckIn(row: CheckIn) {
+export async function serializeCheckIn(row: CheckIn & { mealMacros?: MealMacros[] }) {
   return {
     id: row.id,
     assignmentId: row.assignmentId,
@@ -36,6 +36,16 @@ export async function serializeCheckIn(row: CheckIn) {
     /** { [setId]: { weightKg, reps } } as lifted; null when nothing was logged. */
     setLogs: readSetLogs(row.setLogs),
     photoUrls: await getSignedReadUrlMap(row.photoKeys),
+    /** What each meal came to, where a photo estimate or the coach set it. */
+    mealMacros: (row.mealMacros ?? []).map((macros) => ({
+      mealItemId: macros.mealItemId,
+      kcal: macros.kcal,
+      proteinG: macros.proteinG,
+      fatG: macros.fatG,
+      carbG: macros.carbG,
+      fibreG: macros.fibreG,
+      source: macros.source,
+    })),
     createdAt: row.createdAt,
   };
 }
@@ -56,7 +66,7 @@ export async function serializeWeight(row: WeightEntry) {
  * before anything is stored against their record.
  */
 function assertOwnedKeys(keys: string[], userId: string) {
-  if (keys.some((key) => !isOwnedKey(key, userId))) throw new Error("FORBIDDEN_KEY");
+  if (keys.some((key) => !isOwnedKey(key, userId) || !isImageKey(key))) throw new Error("FORBIDDEN_KEY");
 }
 
 /**
@@ -207,6 +217,7 @@ export async function upsertCheckIn(
       itemNotes: itemNotes ?? Prisma.DbNull,
       setLogs: setLogs ?? Prisma.DbNull,
     },
+    include: { mealMacros: true },
   });
   await deleteOrphans(orphaned);
   if (assignment.status === "ACTIVE") tellCoach(assignment, date, before, checkIn);
@@ -263,6 +274,7 @@ export async function listCheckIns(
       date: { gte: parseDate(input.from), lte: parseDate(input.to) },
     },
     orderBy: { date: "asc" },
+    include: { mealMacros: true },
   });
   return Promise.all(rows.map(serializeCheckIn));
 }

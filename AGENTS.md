@@ -339,12 +339,21 @@ a launch step is done.
   Each session saves to Google Calendar from a prefilled link. Automatic
   Google sync is a stub (`features/session/google-sync.ts`, off behind
   `GOOGLE_CALENDAR_ENABLED`).
+- Meal macros: diet plan meals carry kcal, protein, carbs, fat and fibre,
+  worked out from the meal text with the IFCT table (labelled an estimate)
+  or typed by the coach. The client page shows a day's ring and lets the
+  coach correct what a meal came to.
+- Plan import: a new plan can start from a PDF, photo, XLSX or CSV. The
+  builder opens filled in for the coach to check; nothing saves until they
+  press Save. Needs `AI_PROVIDER`.
 - Desktop layouts on web.
 
 **Client app**
 - Same sign-in options. One active coach at a time.
 - Today's workout (weight and reps per set, last session's numbers,
-  comments) and today's meals.
+  comments) and today's meals. Where the coach's plan has numbers, a ring shows
+  protein, carbs and fat eaten of planned (Home, Diet, History), and a
+  meal photo adjusts that meal's numbers as a labelled estimate.
 - History calendar, weight log, progress photos.
 - Schedule: the classes and calls the coach booked with them, read-only,
   and the next one on Home.
@@ -366,8 +375,11 @@ and payment reminders, a Vitest suite on Postgres, a `requireRole` helper,
 and a demo seeder for store reviewer accounts
 (`backend/scripts/seed-demo.ts`). An optional AI provider seam
 (`features/ai/`, OpenAI-compatible: Hugging Face or Gemini, off unless
-`AI_PROVIDER` is set) and the IFCT 2017 food composition lookup
-(`features/nutrition/food-table.ts`).
+`AI_PROVIDER` is set), the IFCT 2017 food composition lookup
+(`features/nutrition/food-table.ts`), and the nutrition routes (parse
+meals, photo estimate, day totals, coach corrections) that work without a
+model. Plan import (`features/plan-import/`) reads a coach's file into a
+draft and writes nothing.
 
 **CI and marketing:** GitHub Actions for every package. Eight launch posts
 with captions are in `marketing/social-posts/`.

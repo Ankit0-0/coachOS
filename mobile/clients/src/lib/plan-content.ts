@@ -1,4 +1,5 @@
 import type { ScheduleEntry, TrackingAssignment } from '@/lib/api';
+import { readMacros, type Macros } from '@/lib/macros';
 
 /**
  * A plan holds a rotating cycle of days (`content.days`), and the backend says
@@ -17,6 +18,8 @@ export type WorkoutPlanExercise = {
 export type DietPlanMeal = {
   id: string;
   label: string;
+  /** The coach's targets for the meal; absent on plans written before macros. */
+  macros?: Macros;
 };
 
 /** One day of a workout cycle. A rest day carries no exercises. */
@@ -107,7 +110,10 @@ function parseMeals(value: unknown): DietPlanMeal[] {
   return value
     .map(record)
     .filter((meal): meal is Record<string, unknown> => meal !== null && typeof meal.id === 'string')
-    .map((meal) => ({ id: meal.id as string, label: text(meal.label) }));
+    .map((meal) => {
+      const macros = readMacros(meal.macros);
+      return { id: meal.id as string, label: text(meal.label), ...(macros ? { macros } : {}) };
+    });
 }
 
 /** One workout day, as the schedule endpoint sends it. */

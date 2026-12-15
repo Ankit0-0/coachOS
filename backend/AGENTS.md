@@ -32,14 +32,24 @@ Features: `account`, `admin`, `auth`, `client`, `early-access`,
 `session`, `subscription`, `tracking`, `upload`.
 Features: `account`, `admin`, `ai`, `auth`, `call`, `client`,
 `early-access`, `explore`, `invite`, `library`, `notification`,
-`nutrition`, `plan`, `profile`, `subscription`, `tracking`, `upload`.
+`nutrition`, `plan`, `plan-import`, `profile`, `subscription`, `tracking`,
+`upload`.
 
 `ai` is the model seam: call models only through `getAiProvider()`, never
 `fetch` a provider directly. Every result other than `ok` must fall back
 to manual entry, and prompts and replies are never logged. Put routes
 that call it behind `createAiRateLimit()`. `nutrition/food-table.ts` is
 the IFCT 2017 lookup (`@ifct2017/compositions`, MIT). Never add the
-umbrella `ifct2017` package: it is AGPL.
+umbrella `ifct2017` package: it is AGPL. In `nutrition`, numbers come
+from the table, the coach, or the plan. A model only splits meal text into
+foods and judges what share of each planned food a photo shows. It never
+produces a number itself. A `MealMacros` row with source `COACH` is final:
+later estimates leave it alone.
+
+`plan-import` turns a coach's file into a `PlanDraft` and writes nothing:
+the coach saves through the normal plan routes. It reads the upload once,
+deletes it, and sends the model only the file's text or page images,
+never who the coach is. The prompt says to copy only what is written.
 
 ## 2. Feature module contract
 
@@ -285,10 +295,12 @@ Fixed rules:
 - Wherever a client sends back a key to store (photo keys on check-ins,
   weight entries, avatars), verify `isOwnedKey(key, user.id)` first, and
   fail with `FORBIDDEN_KEY` otherwise.
-- Allowed types are `image/jpeg`, `image/png` and `image/webp`
-  (`ALLOWED_CONTENT_TYPES`). Purposes are `weight`, `diet`, `avatar`,
-  `exercise` and `diet-item` (`UPLOAD_PURPOSES`). Adding either means
-  adding to those constants.
+- Allowed types are `image/jpeg`, `image/png` and `image/webp`, plus PDF,
+  XLSX and CSV for the `plan-import` purpose only (`ALLOWED_CONTENT_TYPES`,
+  `PURPOSE_CONTENT_TYPES`). Purposes are `weight`, `diet`, `avatar`,
+  `exercise`, `diet-item` and `plan-import` (`UPLOAD_PURPOSES`). Adding
+  either means adding to those constants. A key stored as a photo must
+  also pass `isImageKey`, so a document never lands in an image field.
 - Store keys in the database. Never store URLs. Sign read URLs at response
   time (`getSignedUrl`, short TTL).
 - Account deletion and photo removal delete objects by their known keys.

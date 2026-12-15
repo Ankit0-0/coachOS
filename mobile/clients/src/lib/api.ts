@@ -1,6 +1,7 @@
 import { Platform } from 'react-native';
 
 import { contextForRequest, messageForStatus } from '@/lib/api-errors';
+import type { MacroBreakdownRow, MealMacrosRow, NutritionDay } from '@/lib/macros';
 import type { PaymentStatus } from '@/lib/payment';
 import { loadAccessToken } from '@/lib/token-storage';
 
@@ -271,6 +272,8 @@ export interface CheckIn {
    * every read and valid for about an hour — never store or cache these.
    */
   photoUrls: Record<string, string> | null;
+  /** What each meal came to, where a photo estimate or the coach set it. Absent from older servers. */
+  mealMacros?: MealMacrosRow[];
 }
 
 export interface WeightEntry {
@@ -566,6 +569,23 @@ export interface ClientSubscription {
   /** `upiId` is where to pay; null when your coach hasn't added one. */
   coach: { id: string; name: string; email: string; upiId: string | null };
 }
+
+export type EstimatedMeal = MealMacrosRow & { breakdown: MacroBreakdownRow[] | null };
+
+export const nutritionApi = {
+  /** The day's targets from the plan, and what was eaten. */
+  day(params: { assignmentId: string; date: string }): Promise<NutritionDay> {
+    return apiRequest<{ day: NutritionDay }>(`/client/nutrition/day?${queryString(params)}`).then((data) => data.day);
+  },
+
+  /** Works one meal out from the photo already saved on the day's check-in. */
+  estimate(input: { assignmentId: string; date: string; mealItemId: string }): Promise<EstimatedMeal> {
+    return apiRequest<{ mealMacros: EstimatedMeal }>('/client/nutrition/estimate', {
+      method: 'POST',
+      body: input,
+    }).then((data) => data.mealMacros);
+  },
+};
 
 export const scheduleApi = {
   /** Every active plan's day for each date in the range, inclusive. */
