@@ -30,6 +30,16 @@ tests/                 *.test.ts + helpers.ts
 Features: `account`, `admin`, `auth`, `client`, `early-access`,
 `explore`, `invite`, `library`, `notification`, `plan`, `profile`,
 `session`, `subscription`, `tracking`, `upload`.
+Features: `account`, `admin`, `ai`, `auth`, `call`, `client`,
+`early-access`, `explore`, `invite`, `library`, `notification`,
+`nutrition`, `plan`, `profile`, `subscription`, `tracking`, `upload`.
+
+`ai` is the model seam: call models only through `getAiProvider()`, never
+`fetch` a provider directly. Every result other than `ok` must fall back
+to manual entry, and prompts and replies are never logged. Put routes
+that call it behind `createAiRateLimit()`. `nutrition/food-table.ts` is
+the IFCT 2017 lookup (`@ifct2017/compositions`, MIT). Never add the
+umbrella `ifct2017` package: it is AGPL.
 
 ## 2. Feature module contract
 
