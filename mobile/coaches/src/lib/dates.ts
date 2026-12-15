@@ -43,6 +43,16 @@ export function currentMonthRange(): ReturnType<typeof monthRange> {
   return monthRange(now.getFullYear(), now.getMonth());
 }
 
+/** A calendar month; `month` is 0-based, matching `Date`. */
+export type CalendarMonth = { year: number; month: number };
+
+/** The month `months` after `from` (before, when negative), across years. */
+export function shiftMonth(from: CalendarMonth, months: number): CalendarMonth {
+  // Date normalises an out-of-range month into the next/previous year.
+  const shifted = new Date(from.year, from.month + months, 1);
+  return { year: shifted.getFullYear(), month: shifted.getMonth() };
+}
+
 export function lastNDaysRange(n: number): { from: string; to: string } {
   const to = new Date();
   const from = new Date(to);

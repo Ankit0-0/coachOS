@@ -1,6 +1,6 @@
 import { afterEach, beforeAll, describe, expect, it, vi } from 'vitest';
 
-import { daysBetween, formatDateKey, lastMonthsRange, lastNDaysRange, monthRange } from '@/lib/dates';
+import { daysBetween, formatDateKey, lastMonthsRange, lastNDaysRange, monthRange, shiftMonth } from '@/lib/dates';
 
 beforeAll(() => {
   // vitest.config.ts pins Asia/Kolkata; everything below assumes UTC+5:30.
@@ -52,6 +52,17 @@ describe('monthRange', () => {
   it('gives the weekday of the 1st', () => {
     // 1 Sep 2026 is a Tuesday.
     expect(monthRange(2026, 8).firstWeekday).toBe(2);
+  });
+});
+
+describe('shiftMonth', () => {
+  it.each([
+    { months: 1, to: { year: 2027, month: 0 } },
+    { months: -1, to: { year: 2026, month: 10 } },
+    { months: -12, to: { year: 2025, month: 11 } },
+    { months: 0, to: { year: 2026, month: 11 } },
+  ])('December 2026 shifted by $months', ({ months, to }) => {
+    expect(shiftMonth({ year: 2026, month: 11 }, months)).toEqual(to);
   });
 });
 

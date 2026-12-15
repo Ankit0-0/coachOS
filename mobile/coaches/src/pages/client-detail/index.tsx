@@ -38,7 +38,16 @@ import {
 } from '@/lib/api';
 import { buildTelUrl, startCall } from '@/lib/call';
 import { confirmDestructive } from '@/lib/confirm';
-import { dayOfMonth, formatDateKey, lastNDaysRange, longDateLabel, monthRange, shortDateLabel } from '@/lib/dates';
+import {
+  dayOfMonth,
+  formatDateKey,
+  lastNDaysRange,
+  longDateLabel,
+  monthRange,
+  shiftMonth,
+  shortDateLabel,
+  type CalendarMonth,
+} from '@/lib/dates';
 import { formatPhone } from '@/lib/phone';
 import { attentionLabels } from '@/lib/roster';
 import { planStats, planSummary } from '@/lib/plan-format';
@@ -102,6 +111,10 @@ export function ClientDetailScreen({ clientId, name, email }: ClientDetailScreen
   const now = new Date();
   const [viewedMonth, setViewedMonth] = useState({ year: now.getFullYear(), month: now.getMonth() });
   const month = monthRange(viewedMonth.year, viewedMonth.month);
+  /** The chart's month under "By month", paged apart from the activity calendar. */
+  const [chartMonth, setChartMonth] = useState<CalendarMonth>({ year: now.getFullYear(), month: now.getMonth() });
+  const chartMonthLabel = monthRange(chartMonth.year, chartMonth.month).monthYearLabel;
+  const isChartAtCurrentMonth = chartMonth.year === now.getFullYear() && chartMonth.month === now.getMonth();
   const today = formatDateKey(now);
   // Past days and today open; the future has nothing to show.
   const lastPressableDay = month.to <= today ? month.daysInMonth : month.from > today ? 0 : dayOfMonth(today);
@@ -121,12 +134,8 @@ export function ClientDetailScreen({ clientId, name, email }: ClientDetailScreen
   const isAtCurrentMonth =
     viewedMonth.year === now.getFullYear() && viewedMonth.month === now.getMonth();
 
-  const stepMonth = (delta: number) =>
-    setViewedMonth((current) => {
-      // Date normalises an out-of-range month into the next/previous year.
-      const shifted = new Date(current.year, current.month + delta, 1);
-      return { year: shifted.getFullYear(), month: shifted.getMonth() };
-    });
+  const stepMonth = (delta: number) => setViewedMonth((current) => shiftMonth(current, delta));
+  const stepChartMonth = (delta: number) => setChartMonth((current) => shiftMonth(current, delta));
 
   /** What the roster's red dot stood for; empty when all is well. */
   const [attention, setAttention] = useState<string[]>([]);
@@ -170,12 +179,12 @@ export function ClientDetailScreen({ clientId, name, email }: ClientDetailScreen
   const loadChartWeights = useCallback(async () => {
     const request = ++latestChartRequest.current;
     try {
-      const rows = await coachClientApi.listWeights(clientId, weightRangeDates(chartRange));
+      const rows = await coachClientApi.listWeights(clientId, weightRangeDates(chartRange, chartMonth));
       if (request === latestChartRequest.current) setChartWeights(rows);
     } catch {
       // Keep the chart that's on screen.
     }
-  }, [clientId, chartRange]);
+  }, [clientId, chartRange, chartMonth]);
 
   useFocusEffect(
     useCallback(() => {
@@ -197,7 +206,7 @@ export function ClientDetailScreen({ clientId, name, email }: ClientDetailScreen
     () => subscriptionSection.current?.reload(),
     () => strengthSection.current?.reload(),
   );
-  const chartDates = weightRangeDates(chartRange);
+  const chartDates = weightRangeDates(chartRange, chartMonth);
   const latestChartEntry = chartWeights.length > 0 ? chartWeights[chartWeights.length - 1] : undefined;
 
   const activeWorkout = assignments.find((a) => a.status === 'ACTIVE' && a.plan.type === 'WORKOUT');
@@ -499,6 +508,14 @@ export function ClientDetailScreen({ clientId, name, email }: ClientDetailScreen
         </View>
         <View style={styles.chartBody}>
           <WeightRangeSelector value={chartRange} onChange={setChartRange} />
+          {chartRange === 'month-by-month' ? (
+            <MonthNavigator
+              label={chartMonthLabel}
+              onPrevious={() => stepChartMonth(-1)}
+              onNext={() => stepChartMonth(1)}
+              isAtCurrentMonth={isChartAtCurrentMonth}
+            />
+          ) : null}
           <WeightChart entries={chartWeights} from={chartDates.from} to={chartDates.to} />
         </View>
       </Card>

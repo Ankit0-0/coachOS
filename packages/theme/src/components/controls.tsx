@@ -479,8 +479,10 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     justifyContent: 'center',
   },
+  // Wraps to a second row rather than overflowing a narrow screen.
   segments: {
     flexDirection: 'row',
+    flexWrap: 'wrap',
     padding: Spacing.one,
     gap: Spacing.one,
     borderRadius: Radii.md,
