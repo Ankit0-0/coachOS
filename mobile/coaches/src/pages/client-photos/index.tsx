@@ -1,130 +1,232 @@
-import { useFocusEffect, useLocalSearchParams } from 'expo-router';
-import { useCallback, useState } from 'react';
-import { ActivityIndicator, Pressable, StyleSheet, View } from 'react-native';
+import { Image } from 'expo-image';
+import { useLocalSearchParams } from 'expo-router';
+import { useCallback, useEffect, useRef, useState } from 'react';
+import { ActivityIndicator, FlatList, Platform, Pressable, StyleSheet, View } from 'react-native';
 
-import { mealPhotos, physiquePhotos, PhotoGrid } from '@/components/client-detail/ClientPhotos';
 import { DetailHeader } from '@/components/detail-header';
 import { ScreenScaffold } from '@/components/screen-scaffold';
 import { ThemedText } from '@/components/themed-text';
 import { Card } from '@/components/ui/card';
-import { Radii, Spacing } from '@/constants/theme';
-import { useRefresh } from '@/hooks/use-refresh';
+import { Radii, ScreenPadding, Spacing } from '@/constants/theme';
 import { useTheme } from '@/hooks/use-theme';
-import { assignmentApi, coachClientApi, type CheckIn, type PlanAssignment, type WeightEntry } from '@/lib/api';
-import { lastNDaysRange } from '@/lib/dates';
+import { ApiError, coachClientApi, type ClientPhoto, type ClientPhotoKind } from '@/lib/api';
+import { describeError } from '@/lib/api-errors';
+import { longDateLabel, shortDateLabel } from '@/lib/dates';
+import { useOpenPhotoViewer } from '@/lib/photo-viewer';
+import { SegmentedControl, screenListPadding, signedImageSource, type ViewerPhoto } from '@coachos/theme';
 
-/** Wider than the detail page's month, which only shows the newest few. */
-const HISTORY_DAYS = 365;
-
-type Filter = 'all' | 'physique' | 'meal';
-
-const FILTERS: { value: Filter; label: string }[] = [
+const FILTERS: { value: ClientPhotoKind; label: string }[] = [
   { value: 'all', label: 'All' },
   { value: 'physique', label: 'Physique' },
-  { value: 'meal', label: 'Meal' },
+  { value: 'meal', label: 'Meals' },
 ];
 
+const EMPTY: Record<ClientPhotoKind, string> = {
+  all: 'No photos yet. Physique updates and meal photos your client adds show up here.',
+  physique: 'No physique photos yet.',
+  meal: 'No meal photos yet.',
+};
+
+const PAGE_SIZE = 30;
+const MIN_COLUMNS = 3;
+/** On a wide screen, more columns rather than bigger tiles. */
+const TILE_TARGET = 120;
+const COLUMN_GAP = Spacing.two;
+
+type Gallery = { photos: ClientPhoto[]; nextCursor: string | null };
+
+function loadErrorMessage(error: unknown): string {
+  if (error instanceof ApiError && error.status === 403) return 'This client isn’t on your roster any more.';
+  return describeError(error);
+}
+
+function toViewerPhoto(photo: ClientPhoto): ViewerPhoto {
+  const day = shortDateLabel(photo.date);
+  return {
+    id: photo.id,
+    url: photo.url,
+    title: photo.title,
+    subtitle: longDateLabel(photo.date),
+    accessibilityLabel: photo.kind === 'physique' ? `Physique update from ${day}, ${photo.title}` : `${photo.title}, ${day}`,
+  };
+}
+
+/** Three across on a phone, more on a wide screen. */
+function columnsFor(width: number): number {
+  return Math.max(MIN_COLUMNS, Math.floor((width + COLUMN_GAP) / (TILE_TARGET + COLUMN_GAP)));
+}
+
+/** Every photo the client has sent, newest first, a page at a time. Read-only. */
 export function ClientPhotosScreen() {
   const theme = useTheme();
+  const openViewer = useOpenPhotoViewer();
   const params = useLocalSearchParams<{ clientId: string; name?: string; filter?: string }>();
   const clientId = params.clientId;
-  const [filter, setFilter] = useState<Filter>(
+  const [filter, setFilter] = useState<ClientPhotoKind>(
     params.filter === 'physique' || params.filter === 'meal' ? params.filter : 'all',
   );
-
-  const [weights, setWeights] = useState<WeightEntry[]>([]);
-  const [checkIns, setCheckIns] = useState<CheckIn[]>([]);
-  const [assignments, setAssignments] = useState<PlanAssignment[]>([]);
-  const [isLoading, setIsLoading] = useState(true);
+  const [gallery, setGallery] = useState<({ filter: ClientPhotoKind } & Gallery) | null>(null);
+  const [isLoadingMore, setIsLoadingMore] = useState(false);
+  const [isRefreshing, setIsRefreshing] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const [width, setWidth] = useState(0);
+  // Switching filter can outrun a page: only the latest request may land.
+  const latestRequest = useRef(0);
 
-  const load = useCallback(async () => {
-    const range = lastNDaysRange(HISTORY_DAYS);
-    try {
-      const [weightRows, checkInRows, assignmentRows] = await Promise.all([
-        coachClientApi.listWeights(clientId, range),
-        coachClientApi.listCheckIns(clientId, range),
-        assignmentApi.listForClient(clientId),
-      ]);
-      setWeights(weightRows);
-      setCheckIns(checkInRows);
-      setAssignments(assignmentRows);
-      setError(null);
-    } catch (caught) {
-      setError(caught instanceof Error ? caught.message : 'Could not load photos.');
-    }
-    setIsLoading(false);
-  }, [clientId]);
-
-  useFocusEffect(
-    useCallback(() => {
-      void load();
-    }, [load]),
+  /** The first page for `kind`, replacing what's shown. */
+  const loadFirst = useCallback(
+    (kind: ClientPhotoKind) => {
+      const request = ++latestRequest.current;
+      return coachClientApi
+        .listPhotos(clientId, { kind, limit: PAGE_SIZE })
+        .then((page) => {
+          if (request !== latestRequest.current) return;
+          setGallery({ filter: kind, ...page });
+          setError(null);
+        })
+        .catch((caught: unknown) => {
+          if (request === latestRequest.current) setError(loadErrorMessage(caught));
+        });
+    },
+    [clientId],
   );
-  const { isRefreshing, refresh } = useRefresh(load);
 
-  const planByAssignmentId = new Map(assignments.map((assignment) => [assignment.id, assignment.plan]));
-  const photos = [
-    ...(filter === 'meal' ? [] : physiquePhotos(weights)),
-    ...(filter === 'physique' ? [] : mealPhotos(checkIns, planByAssignmentId)),
-  ].sort((a, b) => b.date.localeCompare(a.date));
+  // Once per filter: coming back from the viewer keeps the loaded pages.
+  useEffect(() => {
+    void loadFirst(filter);
+  }, [filter, loadFirst]);
 
-  return (
-    <ScreenScaffold includeBottomTabInset wide refreshing={isRefreshing} onRefresh={refresh}>
-      <DetailHeader title="Photos" subtitle={params.name ? `${params.name} · last 12 months` : 'Last 12 months'} />
+  const shown = gallery?.filter === filter ? gallery : null;
 
-      <View style={styles.filters} accessibilityRole="tablist">
-        {FILTERS.map((option) => {
-          const selected = option.value === filter;
-          return (
-            <Pressable
-              key={option.value}
-              accessibilityRole="tab"
-              accessibilityState={{ selected }}
-              onPress={() => setFilter(option.value)}
-              style={[
-                styles.filter,
-                { borderColor: theme.border },
-                selected && { backgroundColor: theme.chipBg, borderColor: theme.primary },
-              ]}>
-              <ThemedText type="smallBold" themeColor={selected ? 'primary' : 'textPrimary'}>
-                {option.label}
-              </ThemedText>
-            </Pressable>
-          );
-        })}
-      </View>
+  const loadMore = async () => {
+    if (!shown?.nextCursor || isLoadingMore || error) return;
+    const request = latestRequest.current;
+    const before = shown.nextCursor;
+    setIsLoadingMore(true);
+    try {
+      const page = await coachClientApi.listPhotos(clientId, { kind: filter, before, limit: PAGE_SIZE });
+      if (request === latestRequest.current) {
+        setGallery((current) =>
+          current ? { filter: current.filter, photos: [...current.photos, ...page.photos], nextCursor: page.nextCursor } : current,
+        );
+      }
+    } catch (caught) {
+      if (request === latestRequest.current) setError(loadErrorMessage(caught));
+    }
+    setIsLoadingMore(false);
+  };
 
-      {isLoading ? (
-        <ActivityIndicator color={theme.textSecondary} />
-      ) : error ? (
+  const refresh = async () => {
+    setIsRefreshing(true);
+    await loadFirst(filter);
+    setIsRefreshing(false);
+  };
+
+  const selectFilter = (next: ClientPhotoKind) => {
+    setError(null);
+    setFilter(next);
+  };
+
+  const photos = shown?.photos ?? [];
+  const contentWidth = Math.max(0, width - ScreenPadding * 2);
+  const columns = columnsFor(contentWidth);
+  const tile = Math.floor((contentWidth - COLUMN_GAP * (columns - 1)) / columns);
+
+  const header = (
+    <View style={styles.header}>
+      <DetailHeader title="Photos" subtitle={params.name ?? ''} />
+      <SegmentedControl options={FILTERS} value={filter} onChange={selectFilter} accessibilityLabel="Which photos" />
+      {error ? (
         <ThemedText type="small" themeColor="danger">
           {error}
         </ThemedText>
-      ) : photos.length === 0 ? (
-        <Card>
-          <ThemedText type="small" themeColor="textSecondary">
-            No photos in the last 12 months.
-          </ThemedText>
-        </Card>
-      ) : (
-        <Card>
-          <PhotoGrid photos={photos} />
-        </Card>
-      )}
+      ) : null}
+    </View>
+  );
+
+  let empty = null;
+  if (!shown && !error) {
+    empty = <ActivityIndicator color={theme.textSecondary} />;
+  } else if (shown) {
+    empty = (
+      <Card>
+        <ThemedText type="small" themeColor="textSecondary">
+          {EMPTY[filter]}
+        </ThemedText>
+      </Card>
+    );
+  }
+
+  return (
+    <ScreenScaffold includeBottomTabInset wide scroll={false}>
+      <View style={styles.fill} onLayout={(event) => setWidth(event.nativeEvent.layout.width)}>
+        {width > 0 ? (
+          <FlatList
+            // numColumns can't change on a mounted list.
+            key={columns}
+            data={photos}
+            keyExtractor={(photo) => photo.id}
+            numColumns={columns}
+            columnWrapperStyle={styles.row}
+            contentContainerStyle={[screenListPadding(true, 0), styles.list]}
+            showsVerticalScrollIndicator={false}
+            ListHeaderComponent={header}
+            ListEmptyComponent={empty}
+            ListFooterComponent={isLoadingMore ? <ActivityIndicator color={theme.textSecondary} /> : null}
+            onEndReached={() => void loadMore()}
+            onEndReachedThreshold={0.5}
+            initialNumToRender={18}
+            removeClippedSubviews={Platform.OS === 'android'}
+            refreshing={isRefreshing}
+            onRefresh={() => void refresh()}
+            renderItem={({ item, index }) => (
+              <Pressable
+                accessibilityRole="button"
+                accessibilityLabel={toViewerPhoto(item).accessibilityLabel}
+                onPress={() => openViewer(photos.map(toViewerPhoto), index)}
+                style={({ pressed }) => [styles.tile, { width: tile }, pressed && styles.pressed]}>
+                <Image
+                  source={signedImageSource(item.url)}
+                  cachePolicy="disk"
+                  contentFit="cover"
+                  recyclingKey={item.id}
+                  style={[styles.thumb, { width: tile, height: tile, backgroundColor: theme.surfaceInset, borderColor: theme.border }]}
+                />
+                <ThemedText type="smallBold" numberOfLines={1}>
+                  {item.title}
+                </ThemedText>
+                <ThemedText type="meta">{shortDateLabel(item.date)}</ThemedText>
+              </Pressable>
+            )}
+          />
+        ) : null}
+      </View>
     </ScreenScaffold>
   );
 }
 
 const styles = StyleSheet.create({
-  filters: {
-    flexDirection: 'row',
-    gap: Spacing.two,
+  fill: {
+    flex: 1,
   },
-  filter: {
-    borderWidth: 1,
+  header: {
+    gap: Spacing.threeHalf,
+    paddingBottom: Spacing.threeHalf,
+  },
+  list: {
+    rowGap: Spacing.three,
+  },
+  row: {
+    columnGap: COLUMN_GAP,
+  },
+  tile: {
+    gap: Spacing.half,
+  },
+  thumb: {
     borderRadius: Radii.sm,
-    paddingHorizontal: Spacing.three,
-    paddingVertical: Spacing.two,
+    borderWidth: 1,
+  },
+  pressed: {
+    opacity: 0.7,
   },
 });

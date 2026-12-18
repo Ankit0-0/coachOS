@@ -1,7 +1,9 @@
 import { type ComponentProps } from 'react';
-import { Image, StyleSheet, View } from 'react-native';
+import { Image } from 'expo-image';
+import { StyleSheet, View } from 'react-native';
 import { SymbolView } from 'expo-symbols';
 
+import { signedImageSource } from '../image-source';
 import { useTheme } from '../provider';
 import type { Theme, ThemeColor } from '../themes';
 import { Fonts, Radii, Spacing } from '../tokens';
@@ -138,7 +140,13 @@ export function Avatar({ name, size = 'md', imageUrl, tone = 'green', dot = fals
           {initialsOf(name)}
         </ThemedText>
         {imageUrl ? (
-          <Image source={{ uri: imageUrl }} accessibilityLabel={`${name}'s photo`} style={styles.image} />
+          <Image
+            source={signedImageSource(imageUrl)}
+            cachePolicy="disk"
+            contentFit="cover"
+            accessibilityLabel={`${name}'s photo`}
+            style={styles.image}
+          />
         ) : null}
       </View>
       {/* Outside the clipped circle, ringed in the surface colour so it reads on any photo. */}

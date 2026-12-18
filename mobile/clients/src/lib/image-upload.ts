@@ -1,4 +1,5 @@
 import * as FileSystem from 'expo-file-system/legacy';
+import { ImageManipulator, SaveFormat } from 'expo-image-manipulator';
 import * as ImagePicker from 'expo-image-picker';
 import { Platform } from 'react-native';
 
@@ -10,6 +11,10 @@ import { ApiError, uploadApi, type UploadContentType, type UploadPurpose } from 
  * what it would take to enforce it on the bucket instead.
  */
 export const MAX_UPLOAD_BYTES = 5 * 1024 * 1024;
+
+/** Photos are shrunk to this longest edge before upload: plenty for a phone screen. */
+const MAX_EDGE_PX = 1600;
+const JPEG_QUALITY = 0.7;
 
 /** The backend allowlist, plus the aliases a picker might hand back. */
 const CONTENT_TYPES: Record<string, UploadContentType> = {
@@ -43,14 +48,37 @@ function resolveContentType(asset: ImagePicker.ImagePickerAsset): UploadContentT
   return EXTENSIONS[extension] ?? null;
 }
 
+/** What gets uploaded: the shrunk JPEG, or the picked file as it was if shrinking failed. */
+type UploadFile = { uri: string; contentType: UploadContentType; file?: File; fileSize?: number };
+
+/**
+ * Longest edge at most 1600px, re-encoded as JPEG at 0.7, so a phone photo of
+ * several MB goes up as a few hundred KB. Null if the image can't be read here.
+ */
+async function shrink(asset: ImagePicker.ImagePickerAsset): Promise<UploadFile | null> {
+  try {
+    const context = ImageManipulator.manipulate(asset.uri);
+    if (Math.max(asset.width, asset.height) > MAX_EDGE_PX) {
+      context.resize(asset.width >= asset.height ? { width: MAX_EDGE_PX } : { height: MAX_EDGE_PX });
+    }
+    const image = await context.renderAsync();
+    const saved = await image.saveAsync({ format: SaveFormat.JPEG, compress: JPEG_QUALITY });
+    return { uri: saved.uri, contentType: 'image/jpeg' };
+  } catch (error) {
+    console.warn('[image-upload] could not shrink the photo; uploading it as picked', { error: String(error) });
+    return null;
+  }
+}
+
 /**
  * Byte size before anything is uploaded. Web has the File in hand; on native
  * the picker's fileSize isn't always populated, so the file system is asked.
  */
-async function fileSize(asset: ImagePicker.ImagePickerAsset): Promise<number> {
-  if (asset.file) return asset.file.size;
-  if (asset.fileSize) return asset.fileSize;
-  const info = await FileSystem.getInfoAsync(asset.uri);
+async function fileSize(upload: UploadFile): Promise<number> {
+  if (upload.file) return upload.file.size;
+  if (upload.fileSize) return upload.fileSize;
+  if (Platform.OS === 'web') return (await (await fetch(upload.uri)).blob()).size;
+  const info = await FileSystem.getInfoAsync(upload.uri);
   return info.exists ? info.size : 0;
 }
 
@@ -67,21 +95,18 @@ type PutResult = { ok: true } | { ok: false; status: number; body: string };
  *
  * Web keeps fetch with the picker's File, which browsers send faithfully.
  */
-async function putToS3(
-  uploadUrl: string,
-  asset: ImagePicker.ImagePickerAsset,
-  contentType: UploadContentType,
-): Promise<PutResult> {
-  if (Platform.OS === 'web' || asset.file) {
+async function putToS3(uploadUrl: string, upload: UploadFile): Promise<PutResult> {
+  const { contentType } = upload;
+  if (Platform.OS === 'web' || upload.file) {
     const response = await fetch(uploadUrl, {
       method: 'PUT',
       headers: { 'Content-Type': contentType },
-      body: asset.file ?? (await (await fetch(asset.uri)).blob()),
+      body: upload.file ?? (await (await fetch(upload.uri)).blob()),
     });
     return response.ok ? { ok: true } : { ok: false, status: response.status, body: await response.text() };
   }
 
-  const result = await FileSystem.uploadAsync(uploadUrl, asset.uri, {
+  const result = await FileSystem.uploadAsync(uploadUrl, upload.uri, {
     httpMethod: 'PUT',
     uploadType: FileSystem.FileSystemUploadType.BINARY_CONTENT,
     headers: { 'Content-Type': contentType },
@@ -118,9 +143,9 @@ function uploadErrorMessage(error: unknown): string {
 }
 
 /**
- * The whole upload in one call: pick an image, check its type and size, ask the
- * API for a presigned URL, PUT the bytes straight to S3, and hand back the key
- * to store on whatever record the photo belongs to.
+ * The whole upload in one call: pick an image, check its type, shrink it,
+ * check its size, ask the API for a presigned URL, PUT the bytes straight to
+ * S3, and hand back the key to store on whatever record the photo belongs to.
  *
  * The file never passes through our own server — the app talks to S3 directly
  * with a URL that is only good for five minutes and only for this one object.
@@ -151,13 +176,20 @@ export async function pickAndUploadImage(purpose: UploadPurpose): Promise<ImageU
   const asset = picked.assets[0];
   if (!asset) return { status: 'cancelled' };
 
-  const contentType = resolveContentType(asset);
-  if (!contentType) {
+  const pickedType = resolveContentType(asset);
+  if (!pickedType) {
     return { status: 'error', message: 'That image type is not supported. Use a JPEG, PNG or WebP.' };
   }
 
   try {
-    const size = await fileSize(asset);
+    const upload: UploadFile = (await shrink(asset)) ?? {
+      uri: asset.uri,
+      contentType: pickedType,
+      ...(asset.file ? { file: asset.file } : {}),
+      ...(asset.fileSize ? { fileSize: asset.fileSize } : {}),
+    };
+    const { contentType } = upload;
+    const size = await fileSize(upload);
     if (size > MAX_UPLOAD_BYTES) {
       const megabytes = (size / 1024 / 1024).toFixed(1);
       return { status: 'error', message: `That photo is ${megabytes}MB. Please pick one under 5MB.` };
@@ -165,7 +197,7 @@ export async function pickAndUploadImage(purpose: UploadPurpose): Promise<ImageU
 
     const { uploadUrl, key } = await uploadApi.presign({ contentType, purpose });
 
-    const put = await putToS3(uploadUrl, asset, contentType);
+    const put = await putToS3(uploadUrl, upload);
     if (!put.ok) {
       const { code, receivedContentType } = describeS3Failure(put.status, put.body);
       console.warn('[image-upload] S3 rejected the PUT', {
@@ -182,7 +214,7 @@ export async function pickAndUploadImage(purpose: UploadPurpose): Promise<ImageU
       return { status: 'error', message: 'The photo couldn’t be uploaded. Please try again.' };
     }
 
-    return { status: 'uploaded', key, uri: asset.uri };
+    return { status: 'uploaded', key, uri: upload.uri };
   } catch (error) {
     console.warn('[image-upload] upload failed', { platform: Platform.OS, error: String(error) });
     return { status: 'error', message: uploadErrorMessage(error) };

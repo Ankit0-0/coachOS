@@ -3,10 +3,14 @@ import { prisma } from "../../config/prisma.config.js";
 import { endCoachingBetween, findAcceptedInvite } from "../../utils/coach-access.js";
 import * as messages from "../notification/messages.js";
 import { nameOf, notifyInBackground } from "../notification/service.js";
+import { clientAttention } from "../invite/service.js";
 import { getSignedReadUrl } from "../upload/service.js";
 import { getClientSchedule } from "../plan/schedule.js";
 import { buildExerciseHistory } from "../tracking/exercise-history.js";
-import { parseDate, serializeCheckIn, serializeWeight } from "../tracking/service.js";
+import { dateKey, parseDate, serializeCheckIn, serializeWeight } from "../tracking/service.js";
+import { addDays } from "../../utils/calendar.js";
+import { decodeCursor, listClientPhotos, type PhotoKind } from "./photos.js";
+import { summarizeWeights } from "./weight-summary.js";
 
 type DateString = string;
 
@@ -85,9 +89,11 @@ export async function getClientScheduleForCoach(
 export async function getClientProfile(coachId: string, clientId: string) {
   const invite = await assertAccess(coachId, clientId, "getClientProfile");
 
-  const [user, profile] = await Promise.all([
+  const [user, profile, weightSummary, standing] = await Promise.all([
     prisma.user.findUnique({ where: { id: clientId } }),
     prisma.clientProfile.findUnique({ where: { userId: clientId } }),
+    weightSummaryOf(clientId),
+    clientAttention(coachId, clientId),
   ]);
   if (!user) {
     getLogger().debug({ coachId, clientId }, "getClientProfile: rejected — client user record not found");
@@ -105,7 +111,39 @@ export async function getClientProfile(coachId: string, clientId: string) {
     // Safe here and nowhere looser: assertAccess above requires an accepted invite.
     phone: profile?.phone ?? null,
     onboardedAt: invite.respondedAt,
+    /** Latest logged weight and the mean of the 7 days ending on it; null with none logged. */
+    weightSummary,
+    /** Why the roster flags this client, as the roster works it out. */
+    attention: standing.attention,
+    subscriptionStatus: standing.subscriptionStatus,
   };
+}
+
+/** The latest weigh-in and the week ending on it: two small reads, never the whole history. */
+async function weightSummaryOf(clientId: string) {
+  const latest = await prisma.weightEntry.findFirst({
+    where: { clientId },
+    orderBy: { date: "desc" },
+    select: { date: true },
+  });
+  if (!latest) return null;
+  const week = await prisma.weightEntry.findMany({
+    where: { clientId, date: { gte: parseDate(addDays(dateKey(latest.date), -6)), lte: latest.date } },
+    select: { date: true, weightKg: true },
+  });
+  return summarizeWeights(week.map((entry) => ({ date: dateKey(entry.date), weightKg: entry.weightKg })));
+}
+
+/** A page of the client's physique and meal photos for the gallery, newest first. */
+export async function getClientPhotos(
+  coachId: string,
+  clientId: string,
+  input: { kind: PhotoKind; before?: string | undefined; limit: number },
+) {
+  await assertAccess(coachId, clientId, "getClientPhotos");
+  const cursor = input.before ? decodeCursor(input.before) : {};
+  if (!cursor) throw new Error("INVALID_CURSOR");
+  return listClientPhotos(clientId, { kind: input.kind, cursor, limit: input.limit });
 }
 
 /**

@@ -1,5 +1,4 @@
-import { useFocusEffect } from 'expo-router';
-import { useCallback, useImperativeHandle, useState, type Ref } from 'react';
+import { useState, type ReactNode } from 'react';
 import { ActivityIndicator, Pressable, Share, StyleSheet, View } from 'react-native';
 
 import { ThemedText } from '@/components/themed-text';
@@ -9,7 +8,6 @@ import { Chip, Pill } from '@/components/ui/pill';
 import { Section } from '@/components/ui/section';
 import { Radii, Spacing } from '@/constants/theme';
 import { useAuth } from '@/contexts/auth';
-import type { RefreshHandle } from '@/hooks/use-refresh';
 import { useTheme } from '@/hooks/use-theme';
 import { longDateLabel } from '@/lib/dates';
 import { subscriptionApi, type Subscription } from '@/lib/api';
@@ -39,22 +37,28 @@ function statusLabel(subscription: Subscription): string {
 
 const FEE_ERROR = 'Enter the fee in whole rupees, like 4500, or leave it blank.';
 
+/** The client's periods and fees. The screen loads them, so they refresh with it. */
 export function SubscriptionSection({
   clientId,
   clientName,
-  ref,
+  subscriptions,
+  reload,
   onChange,
+  children,
 }: {
   clientId: string;
   clientName: string;
-  ref?: Ref<RefreshHandle>;
+  /** Newest first; null until the first load. */
+  subscriptions: Subscription[] | null;
+  /** Fetches the periods again, after this section changes one. */
+  reload: () => Promise<void>;
   /** After a period or payment changes, e.g. so the page can refresh its attention line. */
   onChange?: () => void;
+  /** Shown last, under the periods. */
+  children?: ReactNode;
 }) {
   const theme = useTheme();
   const { user } = useAuth();
-  const [subscriptions, setSubscriptions] = useState<Subscription[]>([]);
-  const [isLoading, setIsLoading] = useState(true);
   const [isAdding, setIsAdding] = useState(false);
   const [isSaving, setIsSaving] = useState(false);
   const [startDate, setStartDate] = useState('');
@@ -68,31 +72,14 @@ export function SubscriptionSection({
   const [isUpdatingPayment, setIsUpdatingPayment] = useState(false);
   const [paymentError, setPaymentError] = useState<string | null>(null);
 
-  const load = useCallback(async () => {
-    try {
-      setSubscriptions(await subscriptionApi.list(clientId));
-    } catch {
-      // As before: keep whatever is on screen.
-    }
-    setIsLoading(false);
-  }, [clientId]);
-
-  useFocusEffect(
-    useCallback(() => {
-      void load();
-    }, [load]),
-  );
-
-  // Lets the client detail screen's pull-to-refresh wait for this section too.
-  useImperativeHandle(ref, () => ({ reload: load }), [load]);
-
   const openForm = () => {
     // Prefilled with the obvious next month so a renewal is one tap.
     setStartDate(dateInput(0));
     setEndDate(dateInput(1));
     setNotes('');
     // The last fee is the likely next one.
-    setFee(subscriptions[0]?.amountInr ? String(subscriptions[0].amountInr) : '');
+    const last = subscriptions?.[0];
+    setFee(last?.amountInr ? String(last.amountInr) : '');
     setAlreadyPaid(false);
     setFormError(null);
     setIsAdding(true);
@@ -104,7 +91,7 @@ export function SubscriptionSection({
     setPaymentError(null);
     try {
       await action();
-      await load();
+      await reload();
       if (onChange) onChange();
     } catch (error) {
       setPaymentError(errorMessage(error));
@@ -168,7 +155,7 @@ export function SubscriptionSection({
       setFormError(null);
       await subscriptionApi.create(clientId, period);
       setIsAdding(false);
-      void load();
+      void reload();
       if (onChange) onChange();
     } catch (error) {
       setFormError(errorMessage(error));
@@ -176,12 +163,13 @@ export function SubscriptionSection({
     setIsSaving(false);
   };
 
-  if (isLoading) {
+  if (subscriptions === null) {
     return (
       <Section title="Subscription">
         <Card>
           <ActivityIndicator color={theme.textSecondary} />
         </Card>
+        {children}
       </Section>
     );
   }
@@ -417,6 +405,7 @@ export function SubscriptionSection({
           ))}
         </Card>
       ) : null}
+      {children}
     </Section>
   );
 }

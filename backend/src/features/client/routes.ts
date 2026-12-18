@@ -5,10 +5,11 @@ import { requireAuth } from "../../middleware/auth.js";
 import { requireRole } from "../../middleware/role.js";
 import { sendError } from "../../utils/http-error.js";
 import { scheduleQuerySchema } from "../plan/schemas.js";
-import { checkInsQuerySchema, weightQuerySchema } from "./schemas.js";
+import { checkInsQuerySchema, photosQuerySchema, weightQuerySchema } from "./schemas.js";
 import {
   endClientRelationship,
   getClientExerciseProgress,
+  getClientPhotos,
   getClientProfile,
   getClientScheduleForCoach,
   listClientCheckIns,
@@ -25,6 +26,8 @@ function respondToClientError(response: Response, request: Request, error: unkno
     sendError(response, 403);
   } else if (code === "ASSIGNMENT_NOT_FOUND" || code === "CLIENT_NOT_FOUND") {
     sendError(response, 404);
+  } else if (code === "INVALID_CURSOR") {
+    sendError(response, 400);
   } else {
     getLogger().error({ err: error, url: request.originalUrl }, "coach/clients: unexpected error");
     sendError(response, 500);
@@ -103,6 +106,26 @@ coachClientRouter.get("/:clientId/profile", async (request, response) => {
       message: "Client profile retrieved successfully.",
       profile: await getClientProfile(user.id, request.params.clientId),
     });
+  } catch (error) {
+    respondToClientError(response, request, error);
+  }
+});
+
+/** The gallery: physique and meal photos, a page at a time, newest first. */
+coachClientRouter.get("/:clientId/photos", async (request, response) => {
+  const user = requireRole(request, response, "COACH");
+  if (!user) return;
+
+  const parsed = photosQuerySchema.safeParse(request.query);
+  if (!parsed.success) {
+    getLogger().debug({ issues: parsed.error.flatten() }, "GET /coach/clients/:clientId/photos: rejected — invalid query parameters");
+    sendError(response, 400);
+    return;
+  }
+
+  try {
+    const page = await getClientPhotos(user.id, request.params.clientId, parsed.data);
+    response.json({ message: "Client photos retrieved successfully.", ...page });
   } catch (error) {
     respondToClientError(response, request, error);
   }

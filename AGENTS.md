@@ -329,9 +329,10 @@ a launch step is done.
   exercise and meal pickers from the shared library. Coaches also see the
   admin's starter plans. Limit of 10 plans per type. Assign, unassign, and
   customise a plan for one client.
-- Client page: month calendar of check-ins, day detail, weight trend,
-  photos, notes, per-set and per-meal comments, and strength progress per
-  exercise.
+- Client page: month calendar of check-ins, day detail with per-set and
+  per-meal comments, weight trend, a "Profile and goals" screen, and a
+  paged photo gallery. Months and chart ranges already viewed are cached,
+  and no photo loads until the gallery opens.
 - Subscription periods with fees paid by UPI: mark paid, confirm or reject
   the client's "I've paid", and share receipts.
 - Calendar: a month view of one-off calls and weekly classes with one or
@@ -341,8 +342,8 @@ a launch step is done.
   `GOOGLE_CALENDAR_ENABLED`).
 - Meal macros: diet plan meals carry kcal, protein, carbs, fat and fibre,
   worked out from the meal text with the IFCT table (labelled an estimate)
-  or typed by the coach. The client page shows a day's ring and lets the
-  coach correct what a meal came to.
+  or typed by the coach. The client page's day detail shows the day's ring
+  and lets the coach correct what a meal came to.
 - Plan import: a new plan can start from a PDF, photo, XLSX or CSV. The
   builder opens filled in for the coach to check; nothing saves until they
   press Save. Needs `AI_PROVIDER`.
@@ -412,10 +413,10 @@ a secret: see `docs/store-release.md` and `docs/web-apps-deploy.md`.
   switch plans to archive instead of delete. Add a test either way.
 - The early-access form sends `audience` (COACH or CLIENT), but the backend
   drops it. It needs a column.
-- Four components still use `accessibilityState`, which React Native Web
+- Three components still use `accessibilityState`, which React Native Web
   drops. Convert them to `aria-*`: `CycleLengthPicker.tsx`,
-  `pages/client-photos/index.tsx`, `pages/create-plan/index.tsx` (coach
-  app), `components/workout/set-feedback-panel.tsx` (client app).
+  `pages/create-plan/index.tsx` (coach app),
+  `components/workout/set-feedback-panel.tsx` (client app).
 - `mobile/clients/src/pages/my-coach/index.tsx` reports four failures
   (load coach, accept invite, cancel request, decline invite) with
   `Alert.alert`, which does nothing on web. On the client web app those

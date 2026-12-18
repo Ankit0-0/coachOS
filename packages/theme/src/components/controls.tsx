@@ -124,6 +124,7 @@ export const CALL_ICON: SymbolName = { ios: 'phone', android: 'call', web: 'call
 export const MESSAGE_ICON: SymbolName = { ios: 'message', android: 'chat', web: 'chat' };
 export const CLOSE_ICON: SymbolName = { ios: 'xmark', android: 'close', web: 'close' };
 export const EDIT_ICON: SymbolName = { ios: 'pencil', android: 'edit', web: 'edit' };
+export const GALLERY_ICON: SymbolName = { ios: 'photo.on.rectangle', android: 'photo_library', web: 'photo_library' };
 
 const CHECK: SymbolName = { ios: 'checkmark', android: 'check', web: 'check' };
 

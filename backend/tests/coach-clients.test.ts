@@ -1,5 +1,7 @@
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 
+import { summarizeWeights } from "../src/features/client/weight-summary.js";
+import { addDays } from "../src/utils/calendar.js";
 import {
   api,
   cleanupUser,
@@ -169,6 +171,38 @@ describe("coach-scoped client read endpoints", () => {
         .set("Authorization", `Bearer ${coachA.token}`);
 
       expect(res.body.profile.dietPreference).toBe("NON_VEGETARIAN");
+    });
+
+    it("adds the latest weight and its 7-day average, as the apps work them out", async () => {
+      const first = await api
+        .get(`/v1/coach/clients/${client.id}/profile`)
+        .set("Authorization", `Bearer ${coachA.token}`);
+      expect(first.body.profile.weightSummary).toEqual({ latest: { weightKg: 72.5, date: today }, sevenDayAverageKg: 72.5 });
+
+      const logged = [
+        { date: addDays(today, -10), weightKg: 80 },
+        { date: addDays(today, -6), weightKg: 72 },
+        { date: addDays(today, -3), weightKg: 71.4 },
+      ];
+      for (const entry of logged) {
+        await api.post("/v1/tracking/weight").set("Authorization", `Bearer ${client.token}`).send(entry);
+      }
+
+      const res = await api
+        .get(`/v1/coach/clients/${client.id}/profile`)
+        .set("Authorization", `Bearer ${coachA.token}`);
+      const expected = summarizeWeights([...logged, { date: today, weightKg: 72.5 }]);
+      expect(res.body.profile.weightSummary).toEqual(expected);
+      expect(res.body.profile.weightSummary.sevenDayAverageKg).toBe(72);
+    });
+
+    it("says why the client needs attention and where the subscription stands", async () => {
+      const res = await api
+        .get(`/v1/coach/clients/${client.id}/profile`)
+        .set("Authorization", `Bearer ${coachA.token}`);
+      // Logged today on an active plan, with no subscription on record.
+      expect(res.body.profile.attention).toEqual([]);
+      expect(res.body.profile.subscriptionStatus).toBeNull();
     });
 
     it("returns 403 to a coach with no accepted invite for that client", async () => {

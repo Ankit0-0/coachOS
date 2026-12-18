@@ -1,23 +1,23 @@
+import { Image, type ImageLoadEventData } from 'expo-image';
 import { SymbolView } from 'expo-symbols';
 import { StatusBar } from 'expo-status-bar';
 import { memo, useCallback, useEffect, useRef, useState, type ComponentProps } from 'react';
 import {
   ActivityIndicator,
   FlatList,
-  Image,
   Platform,
   Pressable,
   ScrollView,
   StyleSheet,
   useWindowDimensions,
   View,
-  type ImageLoadEventData,
   type LayoutChangeEvent,
   type NativeScrollEvent,
   type NativeSyntheticEvent,
 } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
+import { signedImageSource } from '../image-source';
 import { useTheme } from '../provider';
 import { HitTarget, Radii, ScreenPadding, Spacing } from '../tokens';
 import { ThemedText } from './text';
@@ -73,16 +73,10 @@ function fitWithin(natural: Size, box: Size): Size {
   return { width: Math.floor(natural.width * scale), height: Math.floor(natural.height * scale) };
 }
 
-/** Native reports the decoded size; web passes the DOM load event, whose target is the image. */
-function naturalSizeOf(event: NativeSyntheticEvent<ImageLoadEventData>): Size | null {
-  const { source } = event.nativeEvent;
-  if (source?.width && source?.height) return { width: source.width, height: source.height };
-  const target = (event.nativeEvent as unknown as { target?: { naturalWidth?: number; naturalHeight?: number } })
-    .target;
-  if (target?.naturalWidth && target.naturalHeight) {
-    return { width: target.naturalWidth, height: target.naturalHeight };
-  }
-  return null;
+/** expo-image reports the decoded size on every platform. */
+function naturalSizeOf(event: ImageLoadEventData): Size | null {
+  const { source } = event;
+  return source?.width && source?.height ? { width: source.width, height: source.height } : null;
 }
 
 type PhotoPageProps = {
@@ -96,7 +90,7 @@ type PhotoPageProps = {
   onClose: () => void;
 };
 
-/** Memoised: a page re-rendering hands web's Image a new onLoad, which reloads the photo. */
+/** Memoised, so paging the list doesn't re-render every loaded photo. */
 const PhotoPage = memo(function PhotoPage({ photo, width, height, top, bottom, side, onClose }: PhotoPageProps) {
   const theme = useTheme();
   const [natural, setNatural] = useState<Size | null>(null);
@@ -105,9 +99,9 @@ const PhotoPage = memo(function PhotoPage({ photo, width, height, top, bottom, s
   const area = { width: Math.max(0, width - side * 2), height: Math.max(0, height - top - bottom) };
   const fitted = natural ? fitWithin(natural, area) : null;
 
-  // An unchanged size must not re-render, or web's Image loads again and loops.
+  // An unchanged size must not re-render.
   const handleLoad = useCallback(
-    (event: NativeSyntheticEvent<ImageLoadEventData>) => {
+    (event: ImageLoadEventData) => {
       const next = naturalSizeOf(event) ?? { width: area.width, height: area.height };
       setNatural((current) =>
         current && current.width === next.width && current.height === next.height ? current : next,
@@ -121,9 +115,10 @@ const PhotoPage = memo(function PhotoPage({ photo, width, height, top, bottom, s
   // photo's shape, so a tap beside it lands on the backdrop rather than on it.
   const image = failed ? null : (
     <Image
-      source={{ uri: photo.url }}
+      source={signedImageSource(photo.url)}
+      cachePolicy="disk"
       accessibilityLabel={photo.accessibilityLabel}
-      resizeMode="contain"
+      contentFit="contain"
       onLoad={handleLoad}
       onError={handleError}
       style={fitted ?? [area, styles.measuring]}

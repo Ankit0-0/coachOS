@@ -1,6 +1,7 @@
+import { Image } from 'expo-image';
 import { SymbolView } from 'expo-symbols';
 import { useEffect, useRef, useState, type ComponentProps, type ReactNode } from 'react';
-import { ActivityIndicator, Image, Pressable, ScrollView, StyleSheet, TextInput, View } from 'react-native';
+import { ActivityIndicator, Pressable, ScrollView, StyleSheet, TextInput, View } from 'react-native';
 
 import { ThemedText } from '@/components/themed-text';
 import { Button } from '@/components/ui/button';
@@ -12,7 +13,7 @@ import { useDesktopLayout, useTheme } from '@/hooks/use-theme';
 import { ApiError, type LibrarySearch } from '@/lib/api';
 import { describeError } from '@/lib/api-errors';
 import { groupResults, hasExactName } from '@/lib/library';
-import { TextField } from '@coachos/theme';
+import { signedImageSource, TextField } from '@coachos/theme';
 
 type SymbolName = ComponentProps<typeof SymbolView>['name'];
 
@@ -275,7 +276,9 @@ export function LibraryPicker<T extends LibraryEntry, K extends string>({
     <Row key={key} onPress={() => choose(name)} chevron={false} accessibilityLabel={`Use ${name}`}>
       {entry?.imageUrl ? (
         <Image
-          source={{ uri: entry.imageUrl }}
+          source={signedImageSource(entry.imageUrl)}
+          cachePolicy="disk"
+          contentFit="cover"
           accessibilityIgnoresInvertColors
           style={[styles.thumb, { backgroundColor: theme.surfaceInset }]}
         />

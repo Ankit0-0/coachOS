@@ -1,4 +1,4 @@
-import type { CoachClientInvite, CoachProfile, InviteStatus } from "@prisma/client";
+import type { CoachClientInvite, CoachProfile, InviteStatus, Subscription, SubscriptionStatus } from "@prisma/client";
 
 import { getLogger } from "../../config/logger.js";
 import { prisma } from "../../config/prisma.config.js";
@@ -136,16 +136,10 @@ export async function listCoachInvites(coachId: string, status?: InviteStatus) {
   // The roster screen needs a lapsed marker per row. Fetching it here in one
   // query beats one request per client from the app, and this route is
   // coach-only so the extra field is never exposed to a client.
-  const subscriptions = await prisma.subscription.findMany({
-    where: { coachId, clientId: { in: rows.map((row) => row.clientId).filter((id): id is string => Boolean(id)) } },
-    orderBy: { startDate: "desc" },
-  });
-
-  const latestByClient = new Map<string, (typeof subscriptions)[number]>();
-  for (const subscription of subscriptions) {
-    // Ordered newest first, so the first one seen for a client is the current one.
-    if (!latestByClient.has(subscription.clientId)) latestByClient.set(subscription.clientId, subscription);
-  }
+  const latestByClient = await latestSubscriptions(
+    coachId,
+    rows.map((row) => row.clientId).filter((id): id is string => Boolean(id)),
+  );
 
   const activity = await rosterActivity(
     coachId,
@@ -167,6 +161,38 @@ export async function listCoachInvites(coachId: string, status?: InviteStatus) {
       attention: clientActivity ? attentionFor(clientActivity, subscription ?? null, subscriptionStatus) : [],
     };
   });
+}
+
+/** The coach's current subscription per client: the one that starts last. One query. */
+async function latestSubscriptions(coachId: string, clientIds: string[]): Promise<Map<string, Subscription>> {
+  const subscriptions = await prisma.subscription.findMany({
+    where: { coachId, clientId: { in: clientIds } },
+    orderBy: { startDate: "desc" },
+  });
+  const latestByClient = new Map<string, Subscription>();
+  for (const subscription of subscriptions) {
+    // Ordered newest first, so the first one seen for a client is the current one.
+    if (!latestByClient.has(subscription.clientId)) latestByClient.set(subscription.clientId, subscription);
+  }
+  return latestByClient;
+}
+
+/** The roster's red dot for one client, worked out the same way as on the roster. */
+export async function clientAttention(
+  coachId: string,
+  clientId: string,
+): Promise<{ attention: AttentionReason[]; subscriptionStatus: SubscriptionStatus | null }> {
+  const [latestByClient, activity] = await Promise.all([
+    latestSubscriptions(coachId, [clientId]),
+    rosterActivity(coachId, [clientId]),
+  ]);
+  const subscription = latestByClient.get(clientId) ?? null;
+  const subscriptionStatus = subscription ? effectiveStatus(subscription) : null;
+  const clientActivity = activity.get(clientId);
+  return {
+    subscriptionStatus,
+    attention: clientActivity ? attentionFor(clientActivity, subscription, subscriptionStatus) : [],
+  };
 }
 
 /** Days without a logged check-in, on an active plan, before the roster flags a client. */
