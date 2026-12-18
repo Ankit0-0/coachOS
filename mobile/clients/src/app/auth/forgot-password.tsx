@@ -35,9 +35,8 @@ export default function ForgotPasswordScreen() {
       router.push({ pathname: '/auth/reset-password', params: { email: trimmed } });
     } catch (error) {
       setFormError(describeError(error));
-    } finally {
-      setIsLoading(false);
     }
+    setIsLoading(false);
   };
 
   return (

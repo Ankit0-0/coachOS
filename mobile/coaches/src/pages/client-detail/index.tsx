@@ -145,7 +145,11 @@ export function ClientDetailScreen({ clientId, name, email }: ClientDetailScreen
     try {
       const invites = await coachInviteApi.list('ACCEPTED');
       const invite = invites.find((row) => (row.clientId ?? row.client?.id) === clientId);
-      setAttention(invite ? attentionLabels(invite.attention, invite.subscriptionStatus) : []);
+      if (invite) {
+        setAttention(attentionLabels(invite.attention, invite.subscriptionStatus));
+      } else {
+        setAttention([]);
+      }
     } catch {
       // Keep the line that's on screen.
     }
@@ -171,9 +175,8 @@ export function ClientDetailScreen({ clientId, name, email }: ClientDetailScreen
       setSchedule(scheduleRows);
     } catch {
       // Leave whatever loaded; the screen renders its empty states.
-    } finally {
-      setIsLoading(false);
     }
+    setIsLoading(false);
   }, [clientId, month.from, month.to, loadAttention]);
 
   // Range changes can overlap: only the latest request may land.
@@ -338,9 +341,8 @@ export function ClientDetailScreen({ clientId, name, email }: ClientDetailScreen
       openPlanEditor(updated.planId);
     } catch (error) {
       setPlanError(error instanceof Error ? error.message : 'Could not copy the plan. Please try again.');
-    } finally {
-      setCustomizingId(null);
     }
+    setCustomizingId(null);
   };
 
   const handleRemoveClient = async () => {

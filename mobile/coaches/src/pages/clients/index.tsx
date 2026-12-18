@@ -41,9 +41,8 @@ export function ClientsScreen() {
       setClients(sortByAttention(invites));
     } catch {
       // As before: keep what's on screen; the list shows its empty state.
-    } finally {
-      setIsLoading(false);
     }
+    setIsLoading(false);
   }, []);
 
   useFocusEffect(

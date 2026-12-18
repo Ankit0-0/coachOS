@@ -52,9 +52,8 @@ export function ClientPhotosScreen() {
       setError(null);
     } catch (caught) {
       setError(caught instanceof Error ? caught.message : 'Could not load photos.');
-    } finally {
-      setIsLoading(false);
     }
+    setIsLoading(false);
   }, [clientId]);
 
   useFocusEffect(

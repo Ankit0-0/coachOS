@@ -18,6 +18,7 @@ import { Radii, Spacing } from '@/constants/theme';
 import { useAuth } from '@/contexts/auth';
 import { useDesktopLayout, useTheme } from '@/hooks/use-theme';
 import { describeError } from '@/lib/api-errors';
+import { withPending } from '@/lib/async-task';
 import { confirmDestructive } from '@/lib/confirm';
 import { pickAndUploadPlanFile } from '@/lib/document-upload';
 import {
@@ -533,9 +534,8 @@ export function CreatePlanScreen() {
     } catch (error) {
       // The copy for this route always leaves the manual path open.
       setImportNotice(describeError(error));
-    } finally {
-      setImportStage(null);
     }
+    setImportStage(null);
   };
 
   // ---- saving -------------------------------------------------------------
@@ -649,9 +649,8 @@ export function CreatePlanScreen() {
       setDays((current) => withWorkedOut(current, parsed, pick));
     } catch (error) {
       setWorkOutNotice(workOutError(error));
-    } finally {
-      setIsWorkingOut(false);
     }
+    setIsWorkingOut(false);
   };
 
   const handleSave = async () => {
@@ -675,53 +674,58 @@ export function CreatePlanScreen() {
     }
     if (!buildContent(source)) return;
 
-    try {
-      setIsSaving(true);
-      // Meals never worked out are worked out now. If that fails or is slow,
-      // the plan saves without them: they are an extra, not part of the plan.
-      const fresh = (row: MealRow) => shouldWorkOut(row, false);
-      const labels = type === 'DIET' ? labelsToWorkOut(source, fresh) : [];
-      if (labels.length > 0) {
-        const parsed = await parseWithin(labels, SAVE_PARSE_WAIT_MS);
-        if (parsed) {
-          source = withWorkedOut(source, parsed, fresh);
-          setDays(source);
+    // Worked out before the try: React Compiler can't compile a conditional inside one.
+    const editingId = mode === 'edit' ? planId : null;
+    const trimmedDescription = description.trim();
+    const descriptionField = trimmedDescription ? { description: trimmedDescription } : {};
+
+    await withPending(setIsSaving, async () => {
+      try {
+        // Meals never worked out are worked out now. If that fails or is slow,
+        // the plan saves without them: they are an extra, not part of the plan.
+        const fresh = (row: MealRow) => shouldWorkOut(row, false);
+        let labels: string[] = [];
+        if (type === 'DIET') labels = labelsToWorkOut(source, fresh);
+        if (labels.length > 0) {
+          const parsed = await parseWithin(labels, SAVE_PARSE_WAIT_MS);
+          if (parsed) {
+            source = withWorkedOut(source, parsed, fresh);
+            setDays(source);
+          }
+        }
+        const content = buildContent(source);
+        if (!content) return;
+
+        if (editingId) {
+          await planApi.update(editingId, {
+            title: title.trim(),
+            description: trimmedDescription,
+            cycleLengthDays: days.length,
+            content,
+          });
+        } else {
+          await planApi.create({
+            type,
+            title: title.trim(),
+            ...descriptionField,
+            cycleLengthDays: days.length,
+            content,
+          });
+        }
+        // The list screens reload on focus, so going back shows the new state.
+        router.back();
+      } catch (error) {
+        if (error instanceof ApiError && error.status === 409) {
+          setFormError(
+            "You've reached the 10-plan limit for this type. Delete an existing plan before adding a new one.",
+          );
+        } else if (error instanceof ApiError && error.status === 403) {
+          setFormError('This is a shared plan from the library, so it can’t be edited.');
+        } else {
+          setFormError(error instanceof Error ? error.message : 'Something went wrong. Please try again.');
         }
       }
-      const content = buildContent(source);
-      if (!content) return;
-
-      if (mode === 'edit' && planId) {
-        await planApi.update(planId, {
-          title: title.trim(),
-          description: description.trim(),
-          cycleLengthDays: days.length,
-          content,
-        });
-      } else {
-        await planApi.create({
-          type,
-          title: title.trim(),
-          ...(description.trim() ? { description: description.trim() } : {}),
-          cycleLengthDays: days.length,
-          content,
-        });
-      }
-      // The list screens reload on focus, so going back shows the new state.
-      router.back();
-    } catch (error) {
-      if (error instanceof ApiError && error.status === 409) {
-        setFormError(
-          "You've reached the 10-plan limit for this type. Delete an existing plan before adding a new one.",
-        );
-      } else if (error instanceof ApiError && error.status === 403) {
-        setFormError('This is a shared plan from the library, so it can’t be edited.');
-      } else {
-        setFormError(error instanceof Error ? error.message : 'Something went wrong. Please try again.');
-      }
-    } finally {
-      setIsSaving(false);
-    }
+    });
   };
 
   const handleDelete = async () => {
@@ -744,9 +748,8 @@ export function CreatePlanScreen() {
         setFormError(error instanceof Error ? error.message : 'Could not delete this plan. Try again.');
       }
       setIsConfirmingDelete(false);
-    } finally {
-      setIsDeleting(false);
     }
+    setIsDeleting(false);
   };
 
   if (isLoading) {

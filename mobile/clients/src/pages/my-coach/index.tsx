@@ -41,6 +41,11 @@ function errorMessage(error: unknown): string {
   return error instanceof Error ? error.message : 'Something went wrong. Please try again.';
 }
 
+/** The coach on the one accepted invite, if any. */
+function currentCoachOf(accepted: ClientInvite[]): InvitePerson | null {
+  return accepted[0]?.coach ?? null;
+}
+
 /**
  * The full coach screen, pushed from Home's coach strip — or, before there is
  * a coach, from the locked state, since pending invites are accepted here.
@@ -71,15 +76,14 @@ export function MyCoachScreen() {
         // Secondary too: the invites above are what gets a client started.
         coachRequestApi.list('PENDING').catch(() => [] as CoachRequest[]),
       ]);
-      setCoach(accepted[0]?.coach ?? null);
+      setCoach(currentCoachOf(accepted));
       setPendingInvites(pending);
       setSubscription(currentSubscription);
       setSentRequests(requests);
     } catch (error) {
       Alert.alert('Could not load your coach', errorMessage(error));
-    } finally {
-      setIsLoading(false);
     }
+    setIsLoading(false);
   }, []);
 
   useFocusEffect(
@@ -127,9 +131,8 @@ export function MyCoachScreen() {
       const message =
         error instanceof ApiError && error.status === 410 ? expiredInviteMessage(invite.coach?.name) : errorMessage(error);
       Alert.alert('Could not accept invite', message);
-    } finally {
-      setActioningId(null);
     }
+    setActioningId(null);
   };
 
   const handleCancelRequest = async (request: CoachRequest) => {
@@ -141,9 +144,8 @@ export function MyCoachScreen() {
       // Already answered or cancelled elsewhere: the reload shows where it landed.
       Alert.alert('Could not cancel request', errorMessage(error));
       await loadData();
-    } finally {
-      setActioningId(null);
     }
+    setActioningId(null);
   };
 
   const handleDecline = async (invite: ClientInvite) => {
@@ -153,9 +155,8 @@ export function MyCoachScreen() {
       setPendingInvites((current) => current.filter((item) => item.id !== invite.id));
     } catch (error) {
       Alert.alert('Could not decline invite', errorMessage(error));
-    } finally {
-      setActioningId(null);
     }
+    setActioningId(null);
   };
 
   const pendingSection = (

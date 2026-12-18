@@ -102,9 +102,8 @@ export function PlanPickerModal({ type, clientId, currentPlanId, onClose, onAssi
         planId: plan.id,
         message: errorMessage(error, 'Could not assign this plan. Please try again.'),
       });
-    } finally {
-      setAssigningPlanId(null);
     }
+    setAssigningPlanId(null);
   };
 
   const noun = type === 'DIET' ? 'diet' : 'workout';

@@ -43,9 +43,8 @@ export function ScheduleScreen() {
       setLoadError(null);
     } catch (error) {
       setLoadError(describeError(error));
-    } finally {
-      setIsLoading(false);
     }
+    setIsLoading(false);
   }, [windowFrom, windowTo]);
 
   useFocusEffect(

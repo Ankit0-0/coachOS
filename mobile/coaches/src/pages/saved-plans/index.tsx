@@ -34,9 +34,8 @@ export function SavedPlansScreen() {
       setDiet(dietPlans);
     } catch {
       // As before: keep what's on screen; the list shows its empty state.
-    } finally {
-      setIsLoading(false);
     }
+    setIsLoading(false);
   }, []);
 
   useFocusEffect(

@@ -19,7 +19,7 @@ import { useOnboardingStatus } from '@/hooks/use-onboarding-status';
 import { useTodaySchedule } from '@/hooks/use-schedule';
 import { useRefresh } from '@/hooks/use-refresh';
 import { useTheme } from '@/hooks/use-theme';
-import { trackingApi, type ExerciseHistory, type SetLog } from '@/lib/api';
+import { trackingApi, type CheckIn, type ExerciseHistory, type SetLog } from '@/lib/api';
 import { addDays, todayKey } from '@/lib/dates';
 import { formatDuration } from '@/lib/plan-units';
 import { ProgressBar } from '@coachos/theme';
@@ -47,6 +47,23 @@ const emptyFeedback: SetFeedback = {
   weightKg: '',
   reps: '',
 };
+
+/** Feedback per set from today's saved check-in; sets it doesn't mention are cleared. */
+function restoredFeedback(checkIn: CheckIn | undefined, current: Record<string, SetFeedback>): Record<string, SetFeedback> {
+  const completed = new Set(checkIn?.completedItemIds ?? []);
+  const comments = checkIn?.itemNotes ?? {};
+  const logs = checkIn?.setLogs ?? {};
+  const restored = (setId: string): SetFeedback => ({
+    completed: completed.has(setId),
+    comment: comments[setId] ?? '',
+    ...setLogText(logs[setId]),
+  });
+  const next: Record<string, SetFeedback> = {};
+  for (const setId of new Set([...Object.keys(current), ...completed, ...Object.keys(comments), ...Object.keys(logs)])) {
+    next[setId] = restored(setId);
+  }
+  return next;
+}
 
 export function WorkoutDetailsScreen() {
   const theme = useTheme();
@@ -85,21 +102,7 @@ export function WorkoutDetailsScreen() {
         from: todayKey(),
         to: todayKey(),
       });
-      const completed = new Set(rows[0]?.completedItemIds ?? []);
-      const comments = rows[0]?.itemNotes ?? {};
-      const logs = rows[0]?.setLogs ?? {};
-      const restored = (setId: string): SetFeedback => ({
-        completed: completed.has(setId),
-        comment: comments[setId] ?? '',
-        ...setLogText(logs[setId]),
-      });
-      setFeedbackBySet((current) => {
-        const next: Record<string, SetFeedback> = {};
-        for (const setId of new Set([...Object.keys(current), ...completed, ...Object.keys(comments), ...Object.keys(logs)])) {
-          next[setId] = restored(setId);
-        }
-        return next;
-      });
+      setFeedbackBySet((current) => restoredFeedback(rows[0], current));
     } catch {
       // Could not restore — keep whatever is on screen.
     }
@@ -229,9 +232,8 @@ export function WorkoutDetailsScreen() {
       setSaveMessage(
         error instanceof Error ? error.message : 'Could not save the workout log. Please try again.',
       );
-    } finally {
-      setIsSavingLog(false);
     }
+    setIsSavingLog(false);
   };
 
   if (onboarding.isLoading) {

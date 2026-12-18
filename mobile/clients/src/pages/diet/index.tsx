@@ -1,6 +1,6 @@
 import { useFocusEffect } from 'expo-router';
 import { SymbolView } from 'expo-symbols';
-import { useCallback, useMemo, useState } from 'react';
+import { useMemo, useState } from 'react';
 import { ActivityIndicator, Image, Pressable, StyleSheet, View } from 'react-native';
 
 import { DetailHeader } from '@/components/detail-header';
@@ -20,7 +20,8 @@ import { useOnboardingStatus } from '@/hooks/use-onboarding-status';
 import { useTodaySchedule } from '@/hooks/use-schedule';
 import { useRefresh } from '@/hooks/use-refresh';
 import { useTheme } from '@/hooks/use-theme';
-import { nutritionApi, trackingApi } from '@/lib/api';
+import { nutritionApi, trackingApi, type CheckIn } from '@/lib/api';
+import { withPending } from '@/lib/async-task';
 import { longDateLabel, todayKey } from '@/lib/dates';
 import { confirmDestructive } from '@/lib/confirm';
 import { pickAndUploadImage } from '@/lib/image-upload';
@@ -29,11 +30,35 @@ import {
   summariseDay,
   type MacroBreakdownRow,
   type MealMacrosRow,
+  type NutritionDay,
 } from '@/lib/macros';
 import { useOpenPhotoViewer } from '@/lib/photo-viewer';
 import { cycleDayLabel, dietDayOf } from '@/lib/plan-content';
 import { formatCalories } from '@/lib/plan-units';
 import { Checkbox, ProgressBar, TextField } from '@coachos/theme';
+
+/** What today's saved check-in puts back on screen; none yet means an empty day. */
+function restoredDay(checkIn: CheckIn | undefined) {
+  return {
+    checkedIds: new Set(checkIn?.completedItemIds ?? []),
+    // Reads carry signed URLs only, never keys — which is fine, because
+    // adding a photo sends just that meal's key and the server merges.
+    photoUris: checkIn?.photoUrls ?? {},
+    comment: checkIn?.notes ?? '',
+    mealRows: checkIn?.mealMacros ?? [],
+  };
+}
+
+/** Each meal's "how was this worked out" rows, by meal id. */
+function breakdownsOf(day: NutritionDay): Record<string, MacroBreakdownRow[]> {
+  const loaded: Record<string, MacroBreakdownRow[]> = {};
+  for (const meal of day.meals) if (meal.breakdown) loaded[meal.mealItemId] = meal.breakdown;
+  return loaded;
+}
+
+function photoUrlsOf(checkIn: CheckIn): Record<string, string> {
+  return checkIn.photoUrls ?? {};
+}
 
 export function DietDetailsScreen() {
   const theme = useTheme();
@@ -69,30 +94,29 @@ export function DietDetailsScreen() {
   const [breakdownMealId, setBreakdownMealId] = useState<string | null>(null);
   const [breakdownFailed, setBreakdownFailed] = useState(false);
 
-  /** Today's saved check-in: ticks, photos and the comment, so progress survives restarts. */
-  const loadToday = useCallback(async () => {
+  /**
+   * Today's saved check-in: ticks, photos and the comment, so progress survives restarts.
+   * The compiler memoises it on assignmentId; a manual useCallback made it skip this screen.
+   */
+  const loadToday = async () => {
     if (!assignmentId) return;
     try {
       const rows = await trackingApi.listCheckIns({ assignmentId, from: todayKey(), to: todayKey() });
-      const checkIn = rows[0];
-      setCheckedIds(new Set(checkIn?.completedItemIds ?? []));
-      // Reads carry signed URLs only, never keys — which is fine, because
-      // adding a photo sends just that meal's key and the server merges.
-      setPhotoUris(checkIn?.photoUrls ?? {});
-      setComment(checkIn?.notes ?? '');
-      setMealRows(checkIn?.mealMacros ?? []);
+      const restored = restoredDay(rows[0]);
+      setCheckedIds(restored.checkedIds);
+      setPhotoUris(restored.photoUris);
+      setComment(restored.comment);
+      setMealRows(restored.mealRows);
     } catch {
       // Could not restore — keep whatever is on screen.
     }
-  }, [assignmentId]);
+  };
 
   // Restored on focus (and again if the assignment changes); pull-to-refresh
   // calls it directly.
-  useFocusEffect(
-    useCallback(() => {
-      void loadToday();
-    }, [loadToday]),
-  );
+  useFocusEffect(() => {
+    void loadToday();
+  });
 
   const { isRefreshing, refresh } = useRefresh(onboarding.reload, tracking.reload, schedule.reload, loadToday);
 
@@ -147,9 +171,8 @@ export function DietDetailsScreen() {
       if (breakdown) setBreakdowns((current) => ({ ...current, [mealId]: breakdown }));
     } catch {
       // Planned numbers stay.
-    } finally {
-      setEstimatingMealId(null);
     }
+    setEstimatingMealId(null);
   };
 
   const handlePhotoPick = async (id: string) => {
@@ -157,14 +180,11 @@ export function DietDetailsScreen() {
 
     setPhotoError(null);
     setSaveMessage(null);
-    setUploadingMealId(id);
 
-    let result;
-    try {
-      result = await pickAndUploadImage('diet');
-    } finally {
-      setUploadingMealId(null);
-    }
+    const result = await withPending(
+      (pending) => setUploadingMealId(pending ? id : null),
+      () => pickAndUploadImage('diet'),
+    );
 
     // Backing out of the picker is not a failure — leave the row untouched.
     if (result.status === 'cancelled') return;
@@ -186,7 +206,7 @@ export function DietDetailsScreen() {
         // photos on the other meals are left exactly as they were.
         photoKeys: { [id]: result.key },
       });
-      const signedUrl = checkIn.photoUrls?.[id];
+      const signedUrl = photoUrlsOf(checkIn)[id];
       if (signedUrl) setPhotoUris((current) => ({ ...current, [id]: signedUrl }));
       if (meals.some((meal) => meal.id === id && meal.macros)) void estimateMeal(id);
     } catch (error) {
@@ -204,8 +224,7 @@ export function DietDetailsScreen() {
     if (breakdowns[mealId] || !assignmentId) return;
     try {
       const day = await nutritionApi.day({ assignmentId, date: todayKey() });
-      const loaded: Record<string, MacroBreakdownRow[]> = {};
-      for (const meal of day.meals) if (meal.breakdown) loaded[meal.mealItemId] = meal.breakdown;
+      const loaded = breakdownsOf(day);
       setBreakdowns((current) => ({ ...current, ...loaded }));
       if (!loaded[mealId]) setBreakdownFailed(true);
     } catch {
@@ -237,7 +256,7 @@ export function DietDetailsScreen() {
         // A null value removes just this meal's photo.
         photoKeys: { [id]: null },
       });
-      setPhotoUris(checkIn.photoUrls ?? {});
+      setPhotoUris(photoUrlsOf(checkIn));
     } catch (error) {
       setPhotoUris((current) => ({ ...current, [id]: previous }));
       setPhotoError(error instanceof Error ? error.message : 'Could not remove the photo. Please try again.');
@@ -260,9 +279,8 @@ export function DietDetailsScreen() {
       setSaveMessage(
         error instanceof Error ? error.message : 'Could not save the diet log. Please try again.',
       );
-    } finally {
-      setIsSavingLog(false);
     }
+    setIsSavingLog(false);
   };
 
   if (onboarding.isLoading) {

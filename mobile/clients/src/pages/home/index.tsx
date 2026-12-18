@@ -18,7 +18,8 @@ import { useOnboardingStatus } from '@/hooks/use-onboarding-status';
 import { useTodaySchedule } from '@/hooks/use-schedule';
 import { useRefresh } from '@/hooks/use-refresh';
 import { useTheme } from '@/hooks/use-theme';
-import { sessionApi, trackingApi, type SessionOccurrence, type WeightEntry } from '@/lib/api';
+import { sessionApi, trackingApi, type CheckIn, type SessionOccurrence, type WeightEntry } from '@/lib/api';
+import { withPending } from '@/lib/async-task';
 import { addDays, longDateLabel, todayKey } from '@/lib/dates';
 import { summariseDay, type MealMacrosRow } from '@/lib/macros';
 import { pickAndUploadImage } from '@/lib/image-upload';
@@ -31,6 +32,16 @@ import { IconTile, ListRow, TextField } from '@coachos/theme';
 
 /** How far ahead Home looks for the next session. */
 const NEXT_SESSION_DAYS = 60;
+
+/** A day's ticked items and meal numbers; none before a check-in. */
+function ticksOf(checkIn: CheckIn | undefined): [string[], MealMacrosRow[]] {
+  return [checkIn?.completedItemIds ?? [], checkIn?.mealMacros ?? []];
+}
+
+/** Today's weigh-in, or null before one is logged. */
+function firstOrNull(rows: WeightEntry[]): WeightEntry | null {
+  return rows[0] ?? null;
+}
 
 export function HomeScreen() {
   const theme = useTheme();
@@ -79,7 +90,7 @@ export function HomeScreen() {
       }
       try {
         const rows = await trackingApi.listCheckIns({ assignmentId, from: todayKey(), to: todayKey() });
-        set(rows[0]?.completedItemIds ?? [], rows[0]?.mealMacros ?? []);
+        set(...ticksOf(rows[0]));
       } catch {
         // Progress is secondary; the card still opens the plan without it.
       }
@@ -95,8 +106,7 @@ export function HomeScreen() {
 
   const loadTodayUpdate = useCallback(async () => {
     try {
-      const [entry] = await trackingApi.listWeights({ from: todayKey(), to: todayKey() });
-      setTodayEntry(entry ?? null);
+      setTodayEntry(firstOrNull(await trackingApi.listWeights({ from: todayKey(), to: todayKey() })));
     } catch {
       // Secondary: the card still lets the client log today's update.
     }
@@ -200,13 +210,7 @@ export function HomeScreen() {
     if (isUploadingPhoto) return;
 
     setSavedMessage(null);
-    setIsUploadingPhoto(true);
-    let result;
-    try {
-      result = await pickAndUploadImage('weight');
-    } finally {
-      setIsUploadingPhoto(false);
-    }
+    const result = await withPending(setIsUploadingPhoto, () => pickAndUploadImage('weight'));
 
     // Cancelling leaves any photo already attached in place.
     if (result.status === 'cancelled') return;
@@ -226,15 +230,17 @@ export function HomeScreen() {
       setSavedMessage(weight.message);
       return;
     }
+    // Built before the try: React Compiler can't compile a conditional inside one.
+    const update = {
+      date: todayKey(),
+      weightKg: weight.kg,
+      // Only sent when a photo was picked, so saving a weight on its own
+      // never clears a photo added earlier in the day.
+      ...(physiqueKey ? { photoKey: physiqueKey } : {}),
+    };
     try {
       setIsSaving(true);
-      const entry = await trackingApi.saveWeight({
-        date: todayKey(),
-        weightKg: weight.kg,
-        // Only sent when a photo was picked, so saving a weight on its own
-        // never clears a photo added earlier in the day.
-        ...(physiqueKey ? { photoKey: physiqueKey } : {}),
-      });
+      const entry = await trackingApi.saveWeight(update);
       // The saved entry is now what the card shows: its weight in the field and
       // its photo as a signed URL, so the local preview and the draft can go.
       setTodayEntry(entry);
@@ -246,9 +252,8 @@ export function HomeScreen() {
       setSavedMessage(
         error instanceof Error ? error.message : 'Could not save your update. Please try again.',
       );
-    } finally {
-      setIsSaving(false);
     }
+    setIsSaving(false);
   };
 
   if (onboarding.isLoading) {

@@ -29,9 +29,8 @@ export function ExploreCoachesScreen() {
       setLoadError(null);
     } catch (error) {
       setLoadError(errorMessage(error));
-    } finally {
-      setIsLoading(false);
     }
+    setIsLoading(false);
   }, []);
 
   // On focus, so a request sent or cancelled on a profile shows up on return.

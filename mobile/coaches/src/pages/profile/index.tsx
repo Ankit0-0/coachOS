@@ -16,6 +16,7 @@ import { Radii, Spacing } from '@/constants/theme';
 import { useRefresh } from '@/hooks/use-refresh';
 import { useTheme } from '@/hooks/use-theme';
 import { coachInviteApi, coachProfileApi, planApi, type CoachProfile } from '@/lib/api';
+import { withPending } from '@/lib/async-task';
 import { pickAndUploadImage } from '@/lib/image-upload';
 import { isValidUpiId } from '@/lib/payment';
 import { formatPhone, INVALID_PHONE_MESSAGE, parsePhone, phoneFieldHint, phoneForEditing } from '@/lib/phone';
@@ -84,9 +85,8 @@ export function ProfileScreen() {
       });
     } catch {
       // As before: the screen shows its "didn't load" card when nothing has loaded.
-    } finally {
-      setIsLoading(false);
     }
+    setIsLoading(false);
   }, []);
 
   useFocusEffect(
@@ -109,34 +109,32 @@ export function ProfileScreen() {
     } catch (error) {
       setProfile(previous);
       setListingError(errorMessage(error));
-    } finally {
-      setIsSavingListing(false);
     }
+    setIsSavingListing(false);
   };
 
   const handleAvatarPress = async () => {
     if (isUploadingAvatar) return;
 
     setAvatarError(null);
-    setIsUploadingAvatar(true);
-    try {
-      const result = await pickAndUploadImage('avatar');
+    await withPending(setIsUploadingAvatar, async () => {
+      try {
+        const result = await pickAndUploadImage('avatar');
 
-      // Cancelling leaves the current avatar exactly as it was.
-      if (result.status === 'cancelled') return;
-      if (result.status === 'error') {
-        setAvatarError(result.message);
-        return;
+        // Cancelling leaves the current avatar exactly as it was.
+        if (result.status === 'cancelled') return;
+        if (result.status === 'error') {
+          setAvatarError(result.message);
+          return;
+        }
+
+        // The response carries a freshly signed avatarUrl, so the new photo
+        // appears without a reload.
+        setProfile(await coachProfileApi.update({ avatarKey: result.key }));
+      } catch (error) {
+        setAvatarError(errorMessage(error));
       }
-
-      // The response carries a freshly signed avatarUrl, so the new photo
-      // appears without a reload.
-      setProfile(await coachProfileApi.update({ avatarKey: result.key }));
-    } catch (error) {
-      setAvatarError(errorMessage(error));
-    } finally {
-      setIsUploadingAvatar(false);
-    }
+    });
   };
 
   const startEditing = () => {
@@ -179,28 +177,29 @@ export function ProfileScreen() {
       return;
     }
 
+    // Built before the try: React Compiler can't compile a conditional inside one.
+    const changes = {
+      name: draft.name.trim(),
+      phone: phone.status === 'valid' ? phone.digits : '',
+      upiId,
+      bio: draft.bio.trim(),
+      yearsExperience: parsedYears,
+      specialties: draft.specialties
+        .split(',')
+        .map((entry) => entry.trim())
+        .filter(Boolean),
+    };
     try {
       setIsSaving(true);
       setFormError(null);
-      const updated = await coachProfileApi.update({
-        name: draft.name.trim(),
-        phone: phone.status === 'valid' ? phone.digits : '',
-        upiId,
-        bio: draft.bio.trim(),
-        yearsExperience: parsedYears,
-        specialties: draft.specialties
-          .split(',')
-          .map((entry) => entry.trim())
-          .filter(Boolean),
-      });
+      const updated = await coachProfileApi.update(changes);
       setProfile(updated);
       setIsEditing(false);
       setDraft(null);
     } catch (error) {
       setFormError(errorMessage(error));
-    } finally {
-      setIsSaving(false);
     }
+    setIsSaving(false);
   };
 
   if (isLoading) {

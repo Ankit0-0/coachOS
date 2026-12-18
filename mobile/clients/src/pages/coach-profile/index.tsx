@@ -50,9 +50,8 @@ export function CoachProfileScreen({ coachId }: { coachId: string }) {
       } else {
         setNotice({ tone: 'danger', text: errorMessage(error) });
       }
-    } finally {
-      setIsLoading(false);
     }
+    setIsLoading(false);
   }, [coachId]);
 
   useFocusEffect(
@@ -90,17 +89,17 @@ export function CoachProfileScreen({ coachId }: { coachId: string }) {
     }
     setIsSubmitting(true);
     setNotice(null);
+    const trimmed = message.trim();
+    const request = { coachId: coach.id, ...(trimmed ? { message: trimmed } : {}) };
     try {
-      const trimmed = message.trim();
-      await coachRequestApi.create({ coachId: coach.id, ...(trimmed ? { message: trimmed } : {}) });
+      await coachRequestApi.create(request);
       setMessage('');
       await load();
       setNotice({ tone: 'info', text: `Request sent. ${coach.name} will see it in their app.` });
     } catch (error) {
       await recoverFrom(error);
-    } finally {
-      setIsSubmitting(false);
     }
+    setIsSubmitting(false);
   };
 
   const handleCancel = async () => {
@@ -113,9 +112,8 @@ export function CoachProfileScreen({ coachId }: { coachId: string }) {
       setNotice({ tone: 'info', text: 'Request cancelled.' });
     } catch (error) {
       await recoverFrom(error);
-    } finally {
-      setIsSubmitting(false);
     }
+    setIsSubmitting(false);
   };
 
   if (isLoading) {

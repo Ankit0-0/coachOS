@@ -16,6 +16,27 @@ during a previous render, and don't add `useMemo` / `useCallback` /
 `react-native-web` as a single-page app (`web.output: "single"`) and is
 deployed from `pnpm build:web` (`expo export --platform web`).
 
+The compiler **silently skips** a whole component or hook, leaving it with
+no memoisation at all, when it or any callback, effect or handler defined
+inside it contains:
+
+- a `try` with a `finally`, a `try` with no `catch`, or a `throw` inside
+  `try`/`catch`;
+- a conditional (`a ? b : c`), `&&`, `||`, `??`, optional chaining
+  (`a?.b`, `f?.()`) or a loop directly in a `try` block;
+- a manual `useCallback` / `useMemo` whose dependencies differ from the
+  ones it infers;
+- a property named like a hook (`styles.useRow`).
+
+Fix it without changing behaviour. If nothing in the `try` or `catch`
+returns, throws, breaks or continues, move the `finally` body to just after
+the `try`/`catch`. Otherwise wrap the work in `withPending` from
+`src/lib/async-task.ts`, which owns the `finally` at module level. Work out
+values before the `try`, or in a module-level function, and replace
+`f?.()` with `if (f) f()`. Module-level functions aren't compiled, so they
+may use any of these. `pnpm check:compiler` (repo root) fails CI on any
+skipped function.
+
 Native modules in use include `expo-secure-store`, `expo-notifications`,
 `expo-image-picker`, `expo-apple-authentication`,
 `@react-native-google-signin/google-signin`, `@sentry/react-native`,
@@ -74,7 +95,7 @@ src/
   themes, the appearance provider, and the UI primitives in §8. Something
   both apps render goes there, exported from `packages/theme/src/index.ts`.
 - **Same-name files in `src/lib/` of both apps are copies.** These must stay
-  byte-identical: `api-errors.ts`, `call.ts`, `confirm.ts`, `day-detail.ts`,
+  byte-identical: `api-errors.ts`, `async-task.ts`, `call.ts`, `confirm.ts`, `day-detail.ts`,
   `image-upload.ts`, `macros.ts`, `payment.ts`, `phone.ts`, `photo-viewer.ts`,
   `plan-units.ts`, `push-notifications.ts` (+ `.web.ts`), `reminders.ts`
   (+ `.web.ts`), `sentry.ts`, `sessions.ts`, `weight-range.ts`,

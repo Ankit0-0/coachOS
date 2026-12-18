@@ -10,9 +10,14 @@
     "dev:admin": "turbo dev --filter=admin-website",
     "build": "turbo build",
     "lint": "turbo lint",
-    "typecheck": "turbo typecheck"
+    "typecheck": "turbo typecheck",
+    "check:compiler": "node scripts/check-react-compiler.mjs"
   },
   "devDependencies": {
+    "@babel/core": "7.29.7",
+    "@babel/preset-react": "7.29.7",
+    "@babel/preset-typescript": "7.29.7",
+    "babel-plugin-react-compiler": "1.0.0",
     "opentype.js": "1.3.4",
     "sharp": "^0.34.5",
     "turbo": "^2.10.10"

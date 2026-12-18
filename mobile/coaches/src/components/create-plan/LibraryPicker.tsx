@@ -233,14 +233,14 @@ export function LibraryPicker<T extends LibraryEntry, K extends string>({
       )}
 
       {typed ? (
-        <View style={[styles.useRow, { backgroundColor: theme.chipBg, borderColor: theme.border }]}>
+        <View style={[styles.typedRow, { backgroundColor: theme.chipBg, borderColor: theme.border }]}>
           <Pressable
             accessibilityRole="button"
             accessibilityLabel={`Use ${typed}`}
             onPress={() => choose(typed)}
-            style={({ pressed }) => [styles.useMain, pressed && styles.pressed]}>
+            style={({ pressed }) => [styles.typedMain, pressed && styles.pressed]}>
             <SymbolView name={USE_ICON} size={16} tintColor={theme.chipText} />
-            <ThemedText type="smallBold" themeColor="chipText" numberOfLines={2} style={styles.useText}>
+            <ThemedText type="smallBold" themeColor="chipText" numberOfLines={2} style={styles.typedText}>
               Use “{typed}”
             </ThemedText>
           </Pressable>
@@ -430,7 +430,7 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     justifyContent: 'center',
   },
-  useRow: {
+  typedRow: {
     flexDirection: 'row',
     flexWrap: 'wrap',
     alignItems: 'center',
@@ -440,7 +440,7 @@ const styles = StyleSheet.create({
     borderRadius: Radii.md,
     borderWidth: 1,
   },
-  useMain: {
+  typedMain: {
     flexGrow: 1,
     flexShrink: 1,
     flexBasis: 160,
@@ -449,7 +449,7 @@ const styles = StyleSheet.create({
     gap: Spacing.two,
     minHeight: HitTarget,
   },
-  useText: {
+  typedText: {
     flexShrink: 1,
   },
   saveNote: {

@@ -66,6 +66,11 @@ jobs:
           if [ ! -f .expo/types/router.d.ts ]; then cat "$RUNNER_TEMP/expo.log"; exit 1; fi
 
       - run: pnpm typecheck
+      # Covers both apps and the theme, so one matrix leg is enough.
+      - name: React Compiler compiles everything
+        if: matrix.package == 'coaches'
+        run: pnpm check:compiler
+        working-directory: .
       # Pure helpers in src/lib; no native modules, so plain Node.
       - run: pnpm test
 

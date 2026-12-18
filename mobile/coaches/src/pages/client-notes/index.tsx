@@ -35,9 +35,8 @@ export function ClientNotesScreen() {
       setError(null);
     } catch (caught) {
       setError(caught instanceof Error ? caught.message : 'Could not load notes.');
-    } finally {
-      setIsLoading(false);
     }
+    setIsLoading(false);
   }, [clientId]);
 
   useFocusEffect(

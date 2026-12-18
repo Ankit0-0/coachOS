@@ -20,6 +20,7 @@ import { useTheme } from '@/hooks/use-theme';
 import { useTrackingAssignments } from '@/hooks/use-assignments';
 import { useRefresh } from '@/hooks/use-refresh';
 import { scheduleApi, trackingApi, type CheckIn, type WeightEntry } from '@/lib/api';
+import { withPending } from '@/lib/async-task';
 import { dayOfMonth, longDateLabel, monthRange, shiftMonth, todayKey, type CalendarMonth } from '@/lib/dates';
 import { confirmDestructive } from '@/lib/confirm';
 import { pickAndUploadImage } from '@/lib/image-upload';
@@ -88,15 +89,12 @@ export function HistoryScreen() {
 
   const loadActivity = useCallback(async () => {
     const request = ++latestActivityRequest.current;
+    const listMonth = (assignmentId: typeof workoutAssignmentId) =>
+      assignmentId
+        ? trackingApi.listCheckIns({ assignmentId, from: month.from, to: month.to })
+        : Promise.resolve<CheckIn[]>([]);
     try {
-      const [workoutRows, dietRows] = await Promise.all([
-        workoutAssignmentId
-          ? trackingApi.listCheckIns({ assignmentId: workoutAssignmentId, from: month.from, to: month.to })
-          : Promise.resolve<CheckIn[]>([]),
-        dietAssignmentId
-          ? trackingApi.listCheckIns({ assignmentId: dietAssignmentId, from: month.from, to: month.to })
-          : Promise.resolve<CheckIn[]>([]),
-      ]);
+      const [workoutRows, dietRows] = await Promise.all([listMonth(workoutAssignmentId), listMonth(dietAssignmentId)]);
       if (request !== latestActivityRequest.current) return;
       setWorkoutCheckIns(workoutRows);
       setDietCheckIns(dietRows);
@@ -115,21 +113,23 @@ export function HistoryScreen() {
     const range = weightRangeDates(weightRange, chartMonth);
     const today = todayKey();
     const rangeHasToday = range.from <= today && today <= range.to;
+    // Outside the try: React Compiler can't compile a conditional inside one.
+    const listToday = () => (rangeHasToday ? null : trackingApi.listWeights({ from: today, to: today }));
+    const entryForToday = (rows: WeightEntry[], todayRows: WeightEntry[] | null) =>
+      (todayRows ?? rows).find((entry) => entry.date === today);
     try {
-      const [rows, todayRows] = await Promise.all([
-        trackingApi.listWeights(range),
-        rangeHasToday ? null : trackingApi.listWeights({ from: today, to: today }),
-      ]);
-      if (request !== latestWeightRequest.current) return;
-      setWeights(rows);
-      setTodayEntry((todayRows ?? rows).find((entry) => entry.date === today));
-      setLoadError(null);
+      const [rows, todayRows] = await Promise.all([trackingApi.listWeights(range), listToday()]);
+      if (request === latestWeightRequest.current) {
+        setWeights(rows);
+        setTodayEntry(entryForToday(rows, todayRows));
+        setLoadError(null);
+      }
     } catch (error) {
-      if (request !== latestWeightRequest.current) return;
-      setLoadError(error instanceof Error ? error.message : 'Could not load your weight history.');
-    } finally {
-      if (request === latestWeightRequest.current) setIsLoadingWeights(false);
+      if (request === latestWeightRequest.current) {
+        setLoadError(error instanceof Error ? error.message : 'Could not load your weight history.');
+      }
     }
+    if (request === latestWeightRequest.current) setIsLoadingWeights(false);
   }, [weightRange, chartMonth]);
 
   // Reloads on focus, and whenever the viewed month or the chart's range changes.
@@ -245,13 +245,7 @@ export function HistoryScreen() {
     if (isUploadingPhoto) return;
 
     setWeightMessage(null);
-    setIsUploadingPhoto(true);
-    let result;
-    try {
-      result = await pickAndUploadImage('weight');
-    } finally {
-      setIsUploadingPhoto(false);
-    }
+    const result = await withPending(setIsUploadingPhoto, () => pickAndUploadImage('weight'));
 
     // Cancelling keeps whatever photo was already attached.
     if (result.status === 'cancelled') return;
@@ -300,16 +294,18 @@ export function HistoryScreen() {
       setWeightMessage(weight.message);
       return;
     }
+    // Built before the try: React Compiler can't compile a conditional inside one.
+    const update = {
+      date: todayKey(),
+      weightKg: weight.kg,
+      // Only sent when a photo was picked this session, so logging a weight
+      // on its own never clears a photo added earlier.
+      ...(photoKey ? { photoKey } : {}),
+    };
     try {
       setIsLoggingWeight(true);
       setWeightMessage(null);
-      const entry = await trackingApi.saveWeight({
-        date: todayKey(),
-        weightKg: weight.kg,
-        // Only sent when a photo was picked this session, so logging a weight
-        // on its own never clears a photo added earlier.
-        ...(photoKey ? { photoKey } : {}),
-      });
+      const entry = await trackingApi.saveWeight(update);
       setWeightInput('');
       // Today's entry carries the saved photo as a signed URL now, so the local file can go.
       setPhotoUri(null);
@@ -323,9 +319,8 @@ export function HistoryScreen() {
       setWeightMessage(
         error instanceof Error ? error.message : 'Could not save the weight. Please try again.',
       );
-    } finally {
-      setIsLoggingWeight(false);
     }
+    setIsLoggingWeight(false);
   };
 
   if (isCheckingOnboarding) {

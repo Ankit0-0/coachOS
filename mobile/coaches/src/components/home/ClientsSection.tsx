@@ -59,9 +59,8 @@ export function ClientsSection({ ref, aside }: ClientsSectionProps) {
       setPending(pendingInvites);
     } catch {
       // As before: keep the roster on screen.
-    } finally {
-      setIsLoading(false);
     }
+    setIsLoading(false);
   }, []);
 
   // Lets the screen's pull-to-refresh wait for the roster to finish loading.
@@ -92,9 +91,8 @@ export function ClientsSection({ ref, aside }: ClientsSectionProps) {
       void loadInvites();
     } catch (error) {
       setFormError(errorMessage(error));
-    } finally {
-      setIsSending(false);
     }
+    setIsSending(false);
   };
 
   const handleCancelInvite = async (invite: CoachInvite) => {
@@ -107,9 +105,8 @@ export function ClientsSection({ ref, aside }: ClientsSectionProps) {
       setFormError(errorMessage(error));
       // Accepted or declined meanwhile: the reload shows where it stands.
       void loadInvites();
-    } finally {
-      setCancellingId(null);
     }
+    setCancellingId(null);
   };
 
   // Clients who need the coach come first, so the preview shows them.

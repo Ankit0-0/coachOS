@@ -113,9 +113,8 @@ export function MealMacrosCard({ clientId, ref }: { clientId: string; ref?: Ref<
       await load();
     } catch (error) {
       setSaveError(saveErrorMessage(error));
-    } finally {
-      setIsSaving(false);
     }
+    setIsSaving(false);
   };
 
   let body: ReactNode;
