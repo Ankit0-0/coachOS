@@ -64,8 +64,8 @@ Toolchain: Node 22, pnpm 11.13.1 (pinned by `packageManager` in the root
 | Package | Commands |
 |---|---|
 | `backend` | `pnpm --filter backend typecheck` then `pnpm --filter backend test`. Tests need local Postgres up and migrated: see `backend/AGENTS.md` §11 |
-| `coaches` / `clients` | `pnpm --filter <app> typecheck`, `pnpm --filter <app> test`, `pnpm --filter <app> build:web`. Typecheck needs generated Expo types: see the mobile AGENTS.md §12 |
-| `@coachos/theme` | `pnpm --filter @coachos/theme typecheck`, then all three mobile checks for **both** apps. Every theme change ships in both |
+| `coaches` / `clients` | `pnpm --filter <app> typecheck`, `pnpm --filter <app> test`, `pnpm --filter <app> build:web`, and `pnpm check:compiler` from the root. Typecheck needs generated Expo types: see the mobile AGENTS.md §12 |
+| `@coachos/theme` | `pnpm --filter @coachos/theme typecheck`, then all four mobile checks for **both** apps. Every theme change ships in both |
 | `admin-website` | `pnpm --filter admin-website typecheck`, `lint`, `build` |
 | `coachos-landing` | `pnpm --filter coachos-landing build`, then confirm `landing-page/out/index.html` exists |
 

@@ -4,6 +4,7 @@ import { Alert, Platform, TurboModuleRegistry } from 'react-native';
 
 import { GoogleButtonFace } from '@/components/auth/google-button-face';
 import { useAuth } from '@/contexts/auth';
+import { withPending } from '@/lib/async-task';
 
 /*
   Native Google Sign-In (iOS and Android). The web build uses
@@ -88,31 +89,33 @@ export function GoogleSignInButton() {
 
   const { GoogleSignin, isErrorWithCode, isSuccessResponse, statusCodes } = google;
 
-  const handlePress = async () => {
+  const handlePress = () => {
     configureOnce(GoogleSignin);
-    setBusy(true);
-    try {
-      if (Platform.OS === 'android') await GoogleSignin.hasPlayServices({ showPlayServicesUpdateDialog: true });
-      const response = await GoogleSignin.signIn();
-      if (!isSuccessResponse(response)) return; // They closed the account picker.
-      const idToken = response.data.idToken;
-      if (!idToken) throw new Error('Google did not return an identity token. Please try again.');
-      await signInWithGoogle(idToken);
-    } catch (error) {
-      if (isErrorWithCode(error)) {
-        if (error.code === statusCodes.SIGN_IN_CANCELLED || error.code === statusCodes.IN_PROGRESS) return;
-        if (error.code === statusCodes.PLAY_SERVICES_NOT_AVAILABLE) {
-          Alert.alert('Google sign-in unavailable', 'Google Play services is missing or out of date on this device.');
+    return withPending(setBusy, async () => {
+      try {
+        if (Platform.OS === 'android') await GoogleSignin.hasPlayServices({ showPlayServicesUpdateDialog: true });
+        const response = await GoogleSignin.signIn();
+        if (!isSuccessResponse(response)) return; // They closed the account picker.
+        const idToken = response.data.idToken;
+        if (!idToken) {
+          Alert.alert('Google sign-in failed', 'Google did not return an identity token. Please try again.');
           return;
         }
+        await signInWithGoogle(idToken);
+      } catch (error) {
+        if (isErrorWithCode(error)) {
+          if (error.code === statusCodes.SIGN_IN_CANCELLED || error.code === statusCodes.IN_PROGRESS) return;
+          if (error.code === statusCodes.PLAY_SERVICES_NOT_AVAILABLE) {
+            Alert.alert('Google sign-in unavailable', 'Google Play services is missing or out of date on this device.');
+            return;
+          }
+        }
+        Alert.alert(
+          'Google sign-in failed',
+          error instanceof Error && error.message ? error.message : 'Something went wrong. Please try again.',
+        );
       }
-      Alert.alert(
-        'Google sign-in failed',
-        error instanceof Error && error.message ? error.message : 'Something went wrong. Please try again.',
-      );
-    } finally {
-      setBusy(false);
-    }
+    });
   };
 
   return <GoogleButtonFace busy={busy} onPress={() => void handlePress()} />;

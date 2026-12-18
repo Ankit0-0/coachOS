@@ -16,6 +16,7 @@ import { Radii, Spacing } from '@/constants/theme';
 import { useRefresh } from '@/hooks/use-refresh';
 import { useTheme } from '@/hooks/use-theme';
 import { clientProfileApi, trackingApi, type ClientProfile, type DietPreference, type WeightEntry } from '@/lib/api';
+import { withPending } from '@/lib/async-task';
 import { shortDateLabel } from '@/lib/dates';
 import { pickAndUploadImage } from '@/lib/image-upload';
 import { formatPhone, INVALID_PHONE_MESSAGE, parsePhone, phoneFieldHint, phoneForEditing } from '@/lib/phone';
@@ -104,9 +105,8 @@ export function ProfileScreen() {
       setLoadError(null);
     } catch (error) {
       setLoadError(errorMessage(error));
-    } finally {
-      setIsLoading(false);
     }
+    setIsLoading(false);
   }, []);
 
   const { isRefreshing, refresh } = useRefresh(load);
@@ -122,25 +122,24 @@ export function ProfileScreen() {
     if (isUploadingAvatar) return;
 
     setAvatarError(null);
-    setIsUploadingAvatar(true);
-    try {
-      const result = await pickAndUploadImage('avatar');
+    await withPending(setIsUploadingAvatar, async () => {
+      try {
+        const result = await pickAndUploadImage('avatar');
 
-      // Cancelling leaves the current avatar exactly as it was.
-      if (result.status === 'cancelled') return;
-      if (result.status === 'error') {
-        setAvatarError(result.message);
-        return;
+        // Cancelling leaves the current avatar exactly as it was.
+        if (result.status === 'cancelled') return;
+        if (result.status === 'error') {
+          setAvatarError(result.message);
+          return;
+        }
+
+        // The response carries a freshly signed avatarUrl, so the new photo
+        // appears without a reload.
+        setProfile(await clientProfileApi.update({ avatarKey: result.key }));
+      } catch (error) {
+        setAvatarError(errorMessage(error));
       }
-
-      // The response carries a freshly signed avatarUrl, so the new photo
-      // appears without a reload.
-      setProfile(await clientProfileApi.update({ avatarKey: result.key }));
-    } catch (error) {
-      setAvatarError(errorMessage(error));
-    } finally {
-      setIsUploadingAvatar(false);
-    }
+    });
   };
 
   const startEditing = () => {
@@ -187,25 +186,26 @@ export function ProfileScreen() {
       return;
     }
 
+    // Built before the try: React Compiler can't compile a conditional inside one.
+    const changes = {
+      name: draft.name.trim(),
+      phone: phone.status === 'valid' ? phone.digits : '',
+      heightCm,
+      weightKg,
+      goals: draft.goals.trim(),
+      dietPreference: draft.dietPreference,
+    };
     try {
       setIsSaving(true);
       setFormError(null);
-      const updated = await clientProfileApi.update({
-        name: draft.name.trim(),
-        phone: phone.status === 'valid' ? phone.digits : '',
-        heightCm,
-        weightKg,
-        goals: draft.goals.trim(),
-        dietPreference: draft.dietPreference,
-      });
+      const updated = await clientProfileApi.update(changes);
       setProfile(updated);
       setIsEditing(false);
       setDraft(null);
     } catch (error) {
       setFormError(errorMessage(error));
-    } finally {
-      setIsSaving(false);
     }
+    setIsSaving(false);
   };
 
   if (isLoading) {

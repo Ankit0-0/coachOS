@@ -73,9 +73,8 @@ export function SubscriptionSection({
       setSubscriptions(await subscriptionApi.list(clientId));
     } catch {
       // As before: keep whatever is on screen.
-    } finally {
-      setIsLoading(false);
     }
+    setIsLoading(false);
   }, [clientId]);
 
   useFocusEffect(
@@ -106,12 +105,11 @@ export function SubscriptionSection({
     try {
       await action();
       await load();
-      onChange?.();
+      if (onChange) onChange();
     } catch (error) {
       setPaymentError(errorMessage(error));
-    } finally {
-      setIsUpdatingPayment(false);
     }
+    setIsUpdatingPayment(false);
   };
 
   const saveFee = (subscription: Subscription) => {
@@ -128,17 +126,16 @@ export function SubscriptionSection({
 
   const shareReceipt = async (subscription: Subscription) => {
     if (!subscription.receiptNumber || !subscription.amountInr || !subscription.paidAt) return;
+    const message = receiptText({
+      receiptNumber: subscription.receiptNumber,
+      coachName: user?.name ?? 'Your coach',
+      clientName,
+      amountInr: subscription.amountInr,
+      periodLabel: `${longDateLabel(subscription.startDate)} – ${longDateLabel(subscription.endDate)}`,
+      paidOn: longDateLabel(subscription.paidAt),
+    });
     try {
-      await Share.share({
-        message: receiptText({
-          receiptNumber: subscription.receiptNumber,
-          coachName: user?.name ?? 'Your coach',
-          clientName,
-          amountInr: subscription.amountInr,
-          periodLabel: `${longDateLabel(subscription.startDate)} – ${longDateLabel(subscription.endDate)}`,
-          paidOn: longDateLabel(subscription.paidAt),
-        }),
-      });
+      await Share.share({ message });
     } catch {
       setPaymentError('Sharing isn’t available here. The receipt number is ' + subscription.receiptNumber + '.');
     }
@@ -159,23 +156,24 @@ export function SubscriptionSection({
       return;
     }
 
+    // Built before the try: React Compiler can't compile a conditional inside one.
+    const period = {
+      startDate: startDate.trim(),
+      endDate: endDate.trim(),
+      ...(notes.trim() ? { notes: notes.trim() } : {}),
+      ...(amount !== null ? { amountInr: amount, alreadyPaid } : {}),
+    };
     try {
       setIsSaving(true);
       setFormError(null);
-      await subscriptionApi.create(clientId, {
-        startDate: startDate.trim(),
-        endDate: endDate.trim(),
-        ...(notes.trim() ? { notes: notes.trim() } : {}),
-        ...(amount !== null ? { amountInr: amount, alreadyPaid } : {}),
-      });
+      await subscriptionApi.create(clientId, period);
       setIsAdding(false);
       void load();
-      onChange?.();
+      if (onChange) onChange();
     } catch (error) {
       setFormError(errorMessage(error));
-    } finally {
-      setIsSaving(false);
     }
+    setIsSaving(false);
   };
 
   if (isLoading) {

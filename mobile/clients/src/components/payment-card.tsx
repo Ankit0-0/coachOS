@@ -66,14 +66,14 @@ export function PaymentCard({
   const sendReport = async () => {
     setIsSending(true);
     setMessage(null);
+    const note = reference.trim() || undefined;
     try {
-      onChanged(await clientSubscriptionApi.reportPaid(subscription.id, reference.trim() || undefined));
+      onChanged(await clientSubscriptionApi.reportPaid(subscription.id, note));
       setIsReporting(false);
     } catch (error) {
       setMessage(error instanceof Error ? error.message : 'That didn’t go through. Please try again.');
-    } finally {
-      setIsSending(false);
     }
+    setIsSending(false);
   };
 
   const shareReceipt = async () => {

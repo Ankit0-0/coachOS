@@ -75,9 +75,8 @@ export function CalendarScreen() {
       setLoadError(null);
     } catch (error) {
       setLoadError(describeError(error));
-    } finally {
-      setIsLoading(false);
     }
+    setIsLoading(false);
   }, [windowFrom, windowTo]);
 
   useFocusEffect(
@@ -149,9 +148,8 @@ export function CalendarScreen() {
       await load();
     } catch (error) {
       setActionError(describeError(error));
-    } finally {
-      setIsCancelling(false);
     }
+    setIsCancelling(false);
   };
 
   const errorBanner = (message: string) => (

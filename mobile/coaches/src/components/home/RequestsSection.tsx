@@ -74,7 +74,7 @@ export function RequestsSection({ onAccepted, ref }: RequestsSectionProps) {
       if (action === 'accept') {
         await coachingRequestApi.accept(request.id, periodInput(period));
         setAcceptingId(null);
-        onAccepted?.();
+        if (onAccepted) onAccepted();
       } else {
         await coachingRequestApi.decline(request.id);
       }
@@ -82,9 +82,8 @@ export function RequestsSection({ onAccepted, ref }: RequestsSectionProps) {
     } catch (err) {
       setError(errorMessage(err));
       await load();
-    } finally {
-      setActioningId(null);
     }
+    setActioningId(null);
   }
 
   if (requests.length === 0 && !error) return null;

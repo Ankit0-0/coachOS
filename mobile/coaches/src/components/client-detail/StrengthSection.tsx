@@ -33,9 +33,8 @@ export function StrengthSection({ clientId, ref }: { clientId: string; ref?: Ref
       setRows(strengthRows(await coachClientApi.exerciseProgress(clientId, lastNDaysRange(LOOKBACK_DAYS))));
     } catch {
       // Keep whatever is on screen.
-    } finally {
-      setIsLoading(false);
     }
+    setIsLoading(false);
   }, [clientId]);
 
   useFocusEffect(

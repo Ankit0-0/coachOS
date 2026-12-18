@@ -23,9 +23,8 @@ export function DietPlansScreen() {
       setPlans(data.own);
     } catch {
       // As before: keep what's on screen; the list shows its empty state.
-    } finally {
-      setIsLoading(false);
     }
+    setIsLoading(false);
   }, []);
 
   useFocusEffect(

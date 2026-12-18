@@ -9,6 +9,7 @@ import React, {
 
 import { signOutOfGoogle } from '@/components/auth/google-sign-in-button';
 import { accountApi, ApiError, authApi, fetchCurrentUser, type AuthPayload, type AuthUser } from '@/lib/api';
+import { withPending } from '@/lib/async-task';
 import { unregisterPushNotifications } from '@/lib/push-notifications';
 import { cancelAllReminders } from '@/lib/reminders';
 import { clearAccessToken, loadAccessToken, saveAccessToken } from '@/lib/token-storage';
@@ -41,36 +42,40 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
   useEffect(() => {
     let active = true;
 
-    (async () => {
-      try {
-        const token = await loadAccessToken();
-        if (!token) {
-          setUser(null);
-          return;
+    void withPending(
+      // Starts true already; only a still-mounted provider clears it.
+      (pending) => {
+        if (active) setIsLoading(pending);
+      },
+      async () => {
+        try {
+          const token = await loadAccessToken();
+          if (!token) {
+            setUser(null);
+            return;
+          }
+          const currentUser = await fetchCurrentUser();
+          if (currentUser.role !== APP_ROLE) {
+            // Valid token, wrong app. Drop it rather than restoring a session
+            // that would 403 on every screen.
+            await clearAccessToken();
+            if (active) setUser(null);
+            return;
+          }
+          if (active) setUser(currentUser);
+        } catch (error) {
+          // Token missing, expired or backend unreachable → clear local session.
+          if (error instanceof ApiError && error.status === 0) {
+            // Backend is down. Keep the token so the user isn't logged out on a
+            // transient network failure, but there is no user to render yet.
+            if (active) setUser(null);
+          } else {
+            await clearAccessToken();
+            if (active) setUser(null);
+          }
         }
-        const currentUser = await fetchCurrentUser();
-        if (currentUser.role !== APP_ROLE) {
-          // Valid token, wrong app. Drop it rather than restoring a session
-          // that would 403 on every screen.
-          await clearAccessToken();
-          if (active) setUser(null);
-          return;
-        }
-        if (active) setUser(currentUser);
-      } catch (error) {
-        // Token missing, expired or backend unreachable → clear local session.
-        if (error instanceof ApiError && error.status === 0) {
-          // Backend is down. Keep the token so the user isn't logged out on a
-          // transient network failure, but there is no user to render yet.
-          if (active) setUser(null);
-        } else {
-          await clearAccessToken();
-          if (active) setUser(null);
-        }
-      } finally {
-        if (active) setIsLoading(false);
-      }
-    })();
+      },
+    );
 
     return () => {
       active = false;

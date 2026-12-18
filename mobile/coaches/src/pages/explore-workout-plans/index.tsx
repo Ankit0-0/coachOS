@@ -23,9 +23,8 @@ export function ExploreWorkoutPlansScreen() {
       setPlans(data.defaults);
     } catch {
       // As before: keep what's on screen; the list shows its empty state.
-    } finally {
-      setIsLoading(false);
     }
+    setIsLoading(false);
   }, []);
 
   useFocusEffect(

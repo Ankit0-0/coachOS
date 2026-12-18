@@ -55,9 +55,8 @@ export default function ResetPasswordScreen() {
       // A bad code — wrong, expired or used, the server won't say which — gets
       // its own copy; a dropped connection or a server fault says so instead.
       setFormError(describeError(error));
-    } finally {
-      setIsLoading(false);
     }
+    setIsLoading(false);
   };
 
   if (done) {

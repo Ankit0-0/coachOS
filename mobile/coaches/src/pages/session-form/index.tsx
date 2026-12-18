@@ -79,6 +79,23 @@ function localTimeOf(instant: string): string {
   return timeOfMinute(date.getHours() * 60 + date.getMinutes());
 }
 
+function dayOrToday(on: string | undefined): string {
+  return on ?? formatDateKey(new Date());
+}
+
+/** The session being edited and, when moving one date, that occurrence. */
+function findInList(
+  data: Awaited<ReturnType<typeof sessionApi.list>>,
+  sessionId: string,
+  original: string | undefined,
+): { session: CoachSession | null; occurrence: SessionOccurrence | null } {
+  const session = data.sessions.find((entry) => entry.id === sessionId) ?? null;
+  const occurrence = original
+    ? (data.occurrences.find((entry) => entry.sessionId === sessionId && entry.originalDate === original) ?? null)
+    : null;
+  return { session, occurrence };
+}
+
 /**
  * Creates or edits a session (a one-off call or a weekly class), or moves one
  * occurrence of a weekly class.
@@ -122,25 +139,24 @@ export function SessionFormScreen({ sessionId, on, original }: SessionFormProps)
           .sort((a, b) => a.label.localeCompare(b.label)),
       );
       if (sessionId) {
-        const day = on ?? formatDateKey(new Date());
+        const day = dayOrToday(on);
         // A day either side: the server places it by the session's date, the app by the device's.
         const data = await sessionApi.list(addDays(day, -1), addDays(day, 1));
-        const found = data.sessions.find((entry) => entry.id === sessionId) ?? null;
-        setSession(found);
-        setOccurrence(
-          original
-            ? (data.occurrences.find((entry) => entry.sessionId === sessionId && entry.originalDate === original) ?? null)
-            : null,
-        );
-        setLoadError(found ? null : 'This session no longer exists. Go back and pull down to refresh your calendar.');
+        const found = findInList(data, sessionId, original);
+        setSession(found.session);
+        setOccurrence(found.occurrence);
+        if (found.session) {
+          setLoadError(null);
+        } else {
+          setLoadError('This session no longer exists. Go back and pull down to refresh your calendar.');
+        }
       } else {
         setLoadError(null);
       }
     } catch (error) {
       setLoadError(describeError(error));
-    } finally {
-      setIsLoading(false);
     }
+    setIsLoading(false);
   }, [sessionId, on, original]);
 
   useFocusEffect(
@@ -209,9 +225,8 @@ export function SessionFormScreen({ sessionId, on, original }: SessionFormProps)
         router.back();
       } catch (error) {
         setFormError(describeError(error));
-      } finally {
-        setIsSaving(false);
       }
+      setIsSaving(false);
       return;
     }
 
@@ -238,9 +253,8 @@ export function SessionFormScreen({ sessionId, on, original }: SessionFormProps)
       router.back();
     } catch (error) {
       setFormError(describeError(error));
-    } finally {
-      setIsSaving(false);
     }
+    setIsSaving(false);
   };
 
   const handleEnd = async () => {
@@ -258,9 +272,8 @@ export function SessionFormScreen({ sessionId, on, original }: SessionFormProps)
       router.back();
     } catch (error) {
       setFormError(describeError(error));
-    } finally {
-      setBusyAction(null);
     }
+    setBusyAction(null);
   };
 
   const handleDelete = async () => {
@@ -278,9 +291,8 @@ export function SessionFormScreen({ sessionId, on, original }: SessionFormProps)
       router.back();
     } catch (error) {
       setFormError(describeError(error));
-    } finally {
-      setBusyAction(null);
     }
+    setBusyAction(null);
   };
 
   const header = isMove ? (

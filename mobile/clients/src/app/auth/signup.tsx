@@ -52,9 +52,8 @@ export default function SignUpScreen() {
       // The root layout watches isSignedIn and redirects to the app tabs.
     } catch (error) {
       setFormError(describeError(error));
-    } finally {
-      setIsLoading(false);
     }
+    setIsLoading(false);
   };
 
   return (
