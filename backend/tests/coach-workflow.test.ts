@@ -54,12 +54,18 @@ function dateKey(daysFromToday: number): string {
   return date.toISOString().slice(0, 10);
 }
 
+/** The client's roster row, checked against what their profile route says. */
 async function rosterEntry(coach: TestUser, clientId: string) {
   const res = await api.get("/v1/coach/invites?status=ACCEPTED").set(auth(coach));
   expect(res.status).toBe(200);
-  return (res.body.invites as { clientId: string; attention: string[]; lastCheckInDate: string | null }[]).find(
-    (invite) => invite.clientId === clientId,
-  );
+  const entry = (
+    res.body.invites as { clientId: string; attention: string[]; subscriptionStatus: string | null; lastCheckInDate: string | null }[]
+  ).find((invite) => invite.clientId === clientId);
+  const profile = await api.get(`/v1/coach/clients/${clientId}/profile`).set(auth(coach));
+  expect(profile.status).toBe(200);
+  expect(profile.body.profile.attention).toEqual(entry?.attention);
+  expect(profile.body.profile.subscriptionStatus).toEqual(entry?.subscriptionStatus);
+  return entry;
 }
 
 async function withToken(member: TestUser): Promise<string> {

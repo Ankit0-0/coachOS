@@ -1,14 +1,11 @@
 import { router, useFocusEffect } from 'expo-router';
 import { useCallback, useRef, useState } from 'react';
-import { ActivityIndicator, Pressable, StyleSheet, View } from 'react-native';
+import { ActivityIndicator, StyleSheet, View } from 'react-native';
 
-import { ClientPhotos } from '@/components/client-detail/ClientPhotos';
 import { PlanPickerModal } from '@/components/client-detail/PlanPickerModal';
 import { MonthNavigator } from '@/components/client-detail/MonthNavigator';
-import { StrengthSection } from '@/components/client-detail/StrengthSection';
 import { SubscriptionSection } from '@/components/client-detail/SubscriptionSection';
 import { DayDetailModal, type DayDetailLoader } from '@/components/client-detail/DayDetailModal';
-import { MealMacrosCard } from '@/components/client-detail/MealMacrosCard';
 import { MonthlyActivityCalendar, type DailyActivity } from '@/components/client-detail/MonthlyActivityCalendar';
 import { WeightChart } from '@/components/client-detail/WeightChart';
 import { WeightRangeSelector } from '@/components/client-detail/WeightRangeSelector';
@@ -17,57 +14,53 @@ import { ScreenScaffold } from '@/components/screen-scaffold';
 import { ThemedText } from '@/components/themed-text';
 import { Avatar } from '@/components/ui/avatar';
 import { Button } from '@/components/ui/button';
-import { Card, InsetPanel } from '@/components/ui/card';
-import { FieldRow } from '@/components/ui/field-row';
-import { CALL_ICON, IconButton, MESSAGE_ICON } from '@/components/ui/icon-button';
+import { Card, InsetPanel, Row } from '@/components/ui/card';
+import { CALL_ICON, GALLERY_ICON, IconButton, MESSAGE_ICON } from '@/components/ui/icon-button';
 import { InlineNotice } from '@/components/ui/inline-notice';
 import { Chip } from '@/components/ui/pill';
 import { Section } from '@/components/ui/section';
 import { Radii, Spacing } from '@/constants/theme';
-import { useRefresh, type RefreshHandle } from '@/hooks/use-refresh';
+import { useRefresh } from '@/hooks/use-refresh';
 import { useDesktopLayout, useTheme } from '@/hooks/use-theme';
 import {
   assignmentApi,
   coachClientApi,
-  coachInviteApi,
+  subscriptionApi,
   type CheckIn,
   type ClientProfile,
   type PlanAssignment,
   type PlanType,
   type ScheduleEntry,
+  type Subscription,
   type WeightEntry,
 } from '@/lib/api';
 import { buildTelUrl, startCall } from '@/lib/call';
 import { confirmDestructive } from '@/lib/confirm';
-import {
-  dayOfMonth,
-  formatDateKey,
-  lastNDaysRange,
-  longDateLabel,
-  monthRange,
-  shiftMonth,
-  shortDateLabel,
-  type CalendarMonth,
-} from '@/lib/dates';
-import { formatPhone } from '@/lib/phone';
+import { dayOfMonth, formatDateKey, longDateLabel, monthRange, shiftMonth, type CalendarMonth } from '@/lib/dates';
 import { attentionLabels } from '@/lib/roster';
 import { planStats, planSummary } from '@/lib/plan-format';
 import { DEFAULT_WEIGHT_RANGE, weightRangeDates, type WeightRangeKey } from '@/lib/weight-range';
-import { allWeightsRange, summarizeWeights } from '@/lib/weight-summary';
 import { buildWhatsAppUrl, openWhatsApp } from '@/lib/whatsapp';
-
-/** For the physique photos — the chart and the weight summary load their own ranges. */
-const WEIGHT_LOOKBACK_DAYS = 30;
-
-const DIET_LABELS = { VEGETARIAN: 'Vegetarian', NON_VEGETARIAN: 'Non-vegetarian' } as const;
-const MAX_RECENT_NOTES = 3;
-const MAX_PHOTOS_PER_GROUP = 10;
 
 type ClientDetailScreenProps = {
   clientId: string;
   name: string;
   email: string;
 };
+
+/** One month of the activity calendar. */
+type MonthData = { checkIns: CheckIn[]; schedule: ScheduleEntry[] };
+type ChartSelection = { range: WeightRangeKey; month: CalendarMonth };
+
+/** "2026-09": the cache key of a calendar month. */
+function monthKey(month: CalendarMonth): string {
+  return `${month.year}-${String(month.month + 1).padStart(2, '0')}`;
+}
+
+/** "quarter|2026-09": the chart's cache key. */
+function chartKey(selection: ChartSelection): string {
+  return `${selection.range}|${monthKey(selection.month)}`;
+}
 
 /**
  * Only ids the backend says were scheduled that day count. A plan edited since
@@ -85,14 +78,10 @@ export function ClientDetailScreen({ clientId, name, email }: ClientDetailScreen
   const isDesktop = useDesktopLayout();
   const [assignments, setAssignments] = useState<PlanAssignment[]>([]);
   const [profile, setProfile] = useState<ClientProfile | null>(null);
-  const [weights, setWeights] = useState<WeightEntry[]>([]);
-  /** Every weigh-in, for latest and 7-day average; null if it didn't load. */
-  const [allWeights, setAllWeights] = useState<WeightEntry[] | null>(null);
-  // Every check-in in the month, across all assignments — not just the active
-  // ones, so switching a client's plan doesn't erase their history here.
-  const [checkIns, setCheckIns] = useState<CheckIn[]>([]);
-  /** What the client was scheduled to do on each date of the month, resolved by the backend. */
-  const [schedule, setSchedule] = useState<ScheduleEntry[]>([]);
+  /** Null until the first load. */
+  const [subscriptions, setSubscriptions] = useState<Subscription[] | null>(null);
+  /** The month on screen, once it has loaded. */
+  const [monthData, setMonthData] = useState<({ key: string } & MonthData) | null>(null);
   const [isLoading, setIsLoading] = useState(true);
   /** Which plan type the assign sheet is open for; null when it's closed. */
   const [pickerType, setPickerType] = useState<PlanType | null>(null);
@@ -105,15 +94,25 @@ export function ClientDetailScreen({ clientId, name, email }: ClientDetailScreen
   const [removeError, setRemoveError] = useState<string | null>(null);
   const dismissContactError = useCallback(() => setContactError(null), []);
   const [chartRange, setChartRange] = useState<WeightRangeKey>(DEFAULT_WEIGHT_RANGE);
-  /** Weigh-ins in the chart's selected range, separate from `weights` so switching range can't move the photos. */
+  /** Weigh-ins in the chart's selected range. */
   const [chartWeights, setChartWeights] = useState<WeightEntry[]>([]);
-  const latestChartRequest = useRef(0);
 
   const now = new Date();
-  const [viewedMonth, setViewedMonth] = useState({ year: now.getFullYear(), month: now.getMonth() });
-  const month = monthRange(viewedMonth.year, viewedMonth.month);
+  const [viewedMonth, setViewedMonth] = useState<CalendarMonth>({ year: now.getFullYear(), month: now.getMonth() });
   /** The chart's month under "By month", paged apart from the activity calendar. */
   const [chartMonth, setChartMonth] = useState<CalendarMonth>({ year: now.getFullYear(), month: now.getMonth() });
+
+  // Months and chart ranges already fetched, so paging back to one makes no request.
+  const monthCache = useRef(new Map<string, MonthData>());
+  const chartCache = useRef(new Map<string, WeightEntry[]>());
+  // Paging can outrun the network: only the latest request may land.
+  const latestMonthRequest = useRef(0);
+  const latestChartRequest = useRef(0);
+  // What the focus refresh reloads, kept out of its closure so paging doesn't re-run it.
+  const visibleMonth = useRef(viewedMonth);
+  const chartSelection = useRef<ChartSelection>({ range: chartRange, month: chartMonth });
+
+  const month = monthRange(viewedMonth.year, viewedMonth.month);
   const chartMonthLabel = monthRange(chartMonth.year, chartMonth.month).monthYearLabel;
   const isChartAtCurrentMonth = chartMonth.year === now.getFullYear() && chartMonth.month === now.getMonth();
   const today = formatDateKey(now);
@@ -132,86 +131,120 @@ export function ClientDetailScreen({ clientId, name, email }: ClientDetailScreen
     },
     [clientId],
   );
-  const isAtCurrentMonth =
-    viewedMonth.year === now.getFullYear() && viewedMonth.month === now.getMonth();
+  const isAtCurrentMonth = viewedMonth.year === now.getFullYear() && viewedMonth.month === now.getMonth();
 
-  const stepMonth = (delta: number) => setViewedMonth((current) => shiftMonth(current, delta));
-  const stepChartMonth = (delta: number) => setChartMonth((current) => shiftMonth(current, delta));
-
-  /** What the roster's red dot stood for; empty when all is well. */
-  const [attention, setAttention] = useState<string[]>([]);
-  // From the roster itself, so the reasons always match the dot.
-  const loadAttention = useCallback(async () => {
+  // Each keeps what's on screen if it fails; the screen renders its empty states.
+  const loadProfile = async () => {
     try {
-      const invites = await coachInviteApi.list('ACCEPTED');
-      const invite = invites.find((row) => (row.clientId ?? row.client?.id) === clientId);
-      if (invite) {
-        setAttention(attentionLabels(invite.attention, invite.subscriptionStatus));
-      } else {
-        setAttention([]);
-      }
+      setProfile(await coachClientApi.getProfile(clientId));
     } catch {
-      // Keep the line that's on screen.
+      // Keep the profile that's on screen.
     }
-  }, [clientId]);
-
-  const loadAll = useCallback(async () => {
-    const weightRange = lastNDaysRange(WEIGHT_LOOKBACK_DAYS);
-    void loadAttention();
+  };
+  const loadAssignments = async () => {
     try {
-      const [assignmentRows, profileRow, weightRows, checkInRows, scheduleRows, allWeightRows] = await Promise.all([
-        assignmentApi.listForClient(clientId),
-        coachClientApi.getProfile(clientId),
-        coachClientApi.listWeights(clientId, weightRange),
-        coachClientApi.listCheckIns(clientId, { from: month.from, to: month.to }),
-        coachClientApi.listSchedule(clientId, { from: month.from, to: month.to }),
-        coachClientApi.listWeights(clientId, allWeightsRange()).catch(() => null),
-      ]);
-      setAssignments(assignmentRows);
-      setProfile(profileRow);
-      setWeights(weightRows);
-      setAllWeights(allWeightRows);
-      setCheckIns(checkInRows);
-      setSchedule(scheduleRows);
+      setAssignments(await assignmentApi.listForClient(clientId));
     } catch {
-      // Leave whatever loaded; the screen renders its empty states.
+      // Keep the plans that are on screen.
     }
+  };
+  const loadSubscriptions = async () => {
+    try {
+      setSubscriptions(await subscriptionApi.list(clientId));
+    } catch {
+      // Keep the periods that are on screen.
+    }
+  };
+
+  /** Profile (with the attention line), plans and subscription. */
+  const loadOverview = async () => {
+    await Promise.all([loadProfile(), loadAssignments(), loadSubscriptions()]);
     setIsLoading(false);
-  }, [clientId, month.from, month.to, loadAttention]);
+  };
 
-  // Range changes can overlap: only the latest request may land.
-  const loadChartWeights = useCallback(async () => {
-    const request = ++latestChartRequest.current;
+  /** A month's check-ins and schedule, from the cache unless `force`. */
+  const loadMonth = async (target: CalendarMonth, force: boolean) => {
+    const key = monthKey(target);
+    const request = ++latestMonthRequest.current;
+    const cached = force ? undefined : monthCache.current.get(key);
+    if (cached) {
+      setMonthData({ key, ...cached });
+      return;
+    }
+    const range = monthRange(target.year, target.month);
     try {
-      const rows = await coachClientApi.listWeights(clientId, weightRangeDates(chartRange, chartMonth));
+      // Every check-in in the month, across all assignments — not just the
+      // active ones, so switching a client's plan doesn't erase their history.
+      const [checkIns, schedule] = await Promise.all([
+        coachClientApi.listCheckIns(clientId, { from: range.from, to: range.to }),
+        coachClientApi.listSchedule(clientId, { from: range.from, to: range.to }),
+      ]);
+      monthCache.current.set(key, { checkIns, schedule });
+      if (request === latestMonthRequest.current) setMonthData({ key, checkIns, schedule });
+    } catch {
+      // Keep the month that's on screen.
+    }
+  };
+
+  /** The chart's weigh-ins, from the cache unless `force`. */
+  const loadChart = async (selection: ChartSelection, force: boolean) => {
+    const key = chartKey(selection);
+    const request = ++latestChartRequest.current;
+    const cached = force ? undefined : chartCache.current.get(key);
+    if (cached) {
+      setChartWeights(cached);
+      return;
+    }
+    const range = weightRangeDates(selection.range, selection.month);
+    try {
+      const rows = await coachClientApi.listWeights(clientId, range);
+      chartCache.current.set(key, rows);
       if (request === latestChartRequest.current) setChartWeights(rows);
     } catch {
       // Keep the chart that's on screen.
     }
-  }, [clientId, chartRange, chartMonth]);
+  };
 
-  useFocusEffect(
-    useCallback(() => {
-      void loadAll();
-    }, [loadAll]),
-  );
-  useFocusEffect(
-    useCallback(() => {
-      void loadChartWeights();
-    }, [loadChartWeights]),
-  );
+  // First open loads everything; coming back refreshes the overview and the
+  // visible month in the background, and the chart from its cache.
+  useFocusEffect(() => {
+    void loadOverview();
+    void loadMonth(visibleMonth.current, true);
+    void loadChart(chartSelection.current, false);
+  });
 
-  const subscriptionSection = useRef<RefreshHandle>(null);
-  const strengthSection = useRef<RefreshHandle>(null);
-  const mealsCard = useRef<RefreshHandle>(null);
-  // Profile, plans, weights, check-ins and the chart, plus the sections that load their own data.
-  const { isRefreshing, refresh } = useRefresh(
-    loadAll,
-    loadChartWeights,
-    () => subscriptionSection.current?.reload(),
-    () => strengthSection.current?.reload(),
-    () => mealsCard.current?.reload(),
-  );
+  // Pull to refresh starts over.
+  const refreshAll = () => {
+    monthCache.current.clear();
+    chartCache.current.clear();
+    return Promise.all([
+      loadOverview(),
+      loadMonth(visibleMonth.current, true),
+      loadChart(chartSelection.current, true),
+    ]);
+  };
+  const { isRefreshing, refresh } = useRefresh(refreshAll);
+
+  /** A plan change moves the schedule of every month, and maybe the attention line. */
+  const reloadAfterPlanChange = async () => {
+    monthCache.current.clear();
+    await Promise.all([loadAssignments(), loadProfile(), loadMonth(visibleMonth.current, true)]);
+  };
+
+  const stepMonth = (delta: number) => {
+    const next = shiftMonth(viewedMonth, delta);
+    setViewedMonth(next);
+    visibleMonth.current = next;
+    void loadMonth(next, false);
+  };
+  const selectChart = (selection: ChartSelection) => {
+    setChartRange(selection.range);
+    setChartMonth(selection.month);
+    chartSelection.current = selection;
+    void loadChart(selection, false);
+  };
+  const stepChartMonth = (delta: number) => selectChart({ range: chartRange, month: shiftMonth(chartMonth, delta) });
+
   const chartDates = weightRangeDates(chartRange, chartMonth);
   const latestChartEntry = chartWeights.length > 0 ? chartWeights[chartWeights.length - 1] : undefined;
 
@@ -227,8 +260,12 @@ export function ClientDetailScreen({ clientId, name, email }: ClientDetailScreen
   const latestWorkout = activeWorkout ?? latestOf('WORKOUT');
   const latestDiet = activeDiet ?? latestOf('DIET');
 
-  // Logged weigh-ins only; the self-reported profile weight is shown apart as the starting weight.
-  const weightSummary = allWeights ? summarizeWeights(allWeights) : null;
+  /** What the roster's red dot stood for; empty when all is well. */
+  const attention = profile ? attentionLabels(profile.attention ?? [], profile.subscriptionStatus ?? null) : [];
+
+  const shownMonth = monthData?.key === monthKey(viewedMonth) ? monthData : null;
+  const checkIns = shownMonth?.checkIns ?? [];
+  const schedule = shownMonth?.schedule ?? [];
 
   // A check-in belongs to the plan that was assigned at the time, which may no
   // longer be the active one — so score each against its own plan.
@@ -285,14 +322,8 @@ export function ClientDetailScreen({ clientId, name, email }: ClientDetailScreen
     (entry) => entry.workoutCompleted > 0 || entry.dietCompleted > 0,
   ).length;
 
-  const allNotes = checkIns
-    .filter((checkIn) => checkIn.notes && checkIn.notes.trim().length > 0)
-    .sort((a, b) => b.date.localeCompare(a.date));
-  const recentNotes = allNotes.slice(0, MAX_RECENT_NOTES);
-
-  const openPhotos = (group: 'physique' | 'meal') =>
-    router.push({ pathname: '/client-photos', params: { clientId, name, filter: group } });
-  const openNotes = () => router.push({ pathname: '/client-notes', params: { clientId, name } });
+  const openGallery = () => router.push({ pathname: '/client-photos', params: { clientId, name } });
+  const openProfile = () => router.push({ pathname: '/client-profile', params: { clientId, name } });
 
   // Call and WhatsApp share the one number, so they show and hide together.
   const canContact = buildTelUrl(profile?.phone) !== null && buildWhatsAppUrl(profile?.phone) !== null;
@@ -322,7 +353,7 @@ export function ClientDetailScreen({ clientId, name, email }: ClientDetailScreen
     setPlanError(null);
     try {
       await assignmentApi.cancel(assignment.id);
-      await loadAll();
+      await reloadAfterPlanChange();
     } catch (error) {
       setPlanError(error instanceof Error ? error.message : 'Could not remove the plan. Please try again.');
     }
@@ -337,7 +368,7 @@ export function ClientDetailScreen({ clientId, name, email }: ClientDetailScreen
     setCustomizingId(assignment.id);
     try {
       const updated = await assignmentApi.customize(assignment.id);
-      await loadAll();
+      await reloadAfterPlanChange();
       openPlanEditor(updated.planId);
     } catch (error) {
       setPlanError(error instanceof Error ? error.message : 'Could not copy the plan. Please try again.');
@@ -364,7 +395,7 @@ export function ClientDetailScreen({ clientId, name, email }: ClientDetailScreen
     }
   };
 
-  const renderPlanCard =(label: string, type: PlanType, assignment: PlanAssignment | undefined) => {
+  const renderPlanCard = (label: string, type: PlanType, assignment: PlanAssignment | undefined) => {
     const stats = assignment ? planStats(assignment.plan) : null;
     const isActive = assignment?.status === 'ACTIVE';
     const isCustom = assignment?.plan.customForClientId === clientId;
@@ -448,28 +479,12 @@ export function ClientDetailScreen({ clientId, name, email }: ClientDetailScreen
     );
   };
 
-  const profileSection = (
-    <Section title="Profile and goals">
-      <Card padded={false} style={styles.fieldCard}>
-        <FieldRow label="Phone" value={formatPhone(profile?.phone)} />
-        <FieldRow label="Height" value={profile?.heightCm != null ? `${profile.heightCm} cm` : null} />
-        <FieldRow label="Diet" value={profile?.dietPreference ? DIET_LABELS[profile.dietPreference] : null} />
-        <FieldRow
-          label="Latest weight"
-          value={
-            weightSummary
-              ? `${weightSummary.latest.weightKg} kg (${shortDateLabel(weightSummary.latest.date)})`
-              : null
-          }
-        />
-        <FieldRow
-          label="7-day average"
-          value={weightSummary ? `${weightSummary.sevenDayAverageKg} kg` : null}
-        />
-        <FieldRow label="Starting weight" value={profile?.weightKg != null ? `${profile.weightKg} kg` : null} />
-        <FieldRow label="Goals" value={profile?.goals} stacked divider={false} />
-      </Card>
-    </Section>
+  const profileRow = (
+    <Row onPress={openProfile} accessibilityLabel="Profile and goals">
+      <ThemedText type="heading" style={styles.rowLabel}>
+        Profile and goals
+      </ThemedText>
+    </Row>
   );
 
   const plansSection = (
@@ -491,7 +506,7 @@ export function ClientDetailScreen({ clientId, name, email }: ClientDetailScreen
         clientId={clientId}
         currentPlanId={(pickerType === 'DIET' ? activeDiet : activeWorkout)?.planId ?? null}
         onClose={() => setPickerType(null)}
-        onAssigned={loadAll}
+        onAssigned={reloadAfterPlanChange}
       />
 
     </Section>
@@ -512,7 +527,7 @@ export function ClientDetailScreen({ clientId, name, email }: ClientDetailScreen
           )}
         </View>
         <View style={styles.chartBody}>
-          <WeightRangeSelector value={chartRange} onChange={setChartRange} />
+          <WeightRangeSelector value={chartRange} onChange={(range) => selectChart({ range, month: chartMonth })} />
           {chartRange === 'month-by-month' ? (
             <MonthNavigator
               label={chartMonthLabel}
@@ -557,79 +572,18 @@ export function ClientDetailScreen({ clientId, name, email }: ClientDetailScreen
           lastPressableDay={lastPressableDay}
         />
       </Card>
-      {latestDiet ? <MealMacrosCard clientId={clientId} ref={mealsCard} /> : null}
       <DayDetailModal date={openDate} onClose={() => setOpenDate(null)} load={loadDay} />
     </Section>
   );
 
-  const photosSection = (
-    <ClientPhotos
-      weights={weights}
-      checkIns={checkIns}
-      planByAssignmentId={planByAssignmentId}
-      weightLookbackDays={WEIGHT_LOOKBACK_DAYS}
-      monthLabel={month.monthYearLabel}
-      limit={MAX_PHOTOS_PER_GROUP}
-      onViewAll={openPhotos}
-    />
-  );
-
-  const notesSection = (
-    <Section title="Recent notes">
-      {recentNotes.length === 0 ? (
-        <Card>
-          <ThemedText type="small" themeColor="textSecondary">
-            Nothing yet. Notes your client leaves on a check-in show up here.
-          </ThemedText>
-        </Card>
-      ) : (
-        <Card padded={false} style={styles.fieldCard}>
-          {recentNotes.map((checkIn, index) => (
-            <View
-              key={checkIn.id}
-              style={[
-                styles.noteRow,
-                index < recentNotes.length - 1 && {
-                  borderBottomWidth: 1,
-                  borderBottomColor: theme.border,
-                },
-              ]}>
-              <ThemedText type="meta">{longDateLabel(checkIn.date)}</ThemedText>
-              <ThemedText type="small">{checkIn.notes}</ThemedText>
-            </View>
-          ))}
-        </Card>
-      )}
-      {allNotes.length > MAX_RECENT_NOTES ? (
-        <Pressable accessibilityRole="button" onPress={openNotes} hitSlop={12} style={styles.viewAll}>
-          <ThemedText type="linkPrimary">View all {allNotes.length}</ThemedText>
-        </Pressable>
-      ) : null}
-    </Section>
-  );
-
-  const subscriptionCard = (
+  const subscriptionSection = (
     <SubscriptionSection
-      ref={subscriptionSection}
       clientId={clientId}
       clientName={name}
-      onChange={() => void loadAttention()}
-    />
-  );
-  const strengthCard = <StrengthSection ref={strengthSection} clientId={clientId} />;
-
-  const removeSection = (
-    <Section title="Coaching">
-      <Card style={styles.textCard}>
-        <ThemedText type="small" themeColor="textSecondary">
-          Stopped coaching {name}? Removing them ends their plans and subscription with you. Their account and history
-          stay.
-        </ThemedText>
-        {removeError ? (
-          <ThemedText type="small" themeColor="danger">
-            {removeError}
-          </ThemedText>
-        ) : null}
+      subscriptions={subscriptions}
+      reload={loadSubscriptions}
+      onChange={() => void loadProfile()}>
+      <View style={[styles.removeBlock, { borderTopColor: theme.border }]}>
         <Button
           label="Remove client"
           variant="danger"
@@ -637,8 +591,13 @@ export function ClientDetailScreen({ clientId, name, email }: ClientDetailScreen
           loading={isRemoving}
           onPress={() => void handleRemoveClient()}
         />
-      </Card>
-    </Section>
+        {removeError ? (
+          <ThemedText type="small" themeColor="danger">
+            {removeError}
+          </ThemedText>
+        ) : null}
+      </View>
+    </SubscriptionSection>
   );
 
   return (
@@ -647,12 +606,19 @@ export function ClientDetailScreen({ clientId, name, email }: ClientDetailScreen
         title={name}
         subtitle={email}
         actions={
-          canContact ? (
-            <>
-              <IconButton icon={CALL_ICON} label={`Call ${name}`} onPress={() => void handleCall()} />
-              <IconButton icon={MESSAGE_ICON} label={`Message ${name} on WhatsApp`} onPress={() => void handleWhatsApp()} />
-            </>
-          ) : null
+          <>
+            {canContact ? (
+              <>
+                <IconButton icon={CALL_ICON} label={`Call ${name}`} onPress={() => void handleCall()} />
+                <IconButton
+                  icon={MESSAGE_ICON}
+                  label={`Message ${name} on WhatsApp`}
+                  onPress={() => void handleWhatsApp()}
+                />
+              </>
+            ) : null}
+            <IconButton icon={GALLERY_ICON} label={`Photos of ${name}`} onPress={openGallery} />
+          </>
         }
       />
       <InlineNotice message={contactError} onDismiss={dismissContactError} />
@@ -690,31 +656,21 @@ export function ClientDetailScreen({ clientId, name, email }: ClientDetailScreen
           ) : null}
 
           {isDesktop ? (
-            // Who they are and what they are on, beside how they are doing.
+            // Who they are, what they are on and what they pay, beside how they are doing.
             <View style={styles.columns}>
               <View style={styles.column}>
-                {profileSection}
+                {profileRow}
                 {plansSection}
-                {notesSection}
-                {subscriptionCard}
-                {removeSection}
+                {subscriptionSection}
               </View>
-              <View style={styles.column}>
-                {progressSection}
-                {strengthCard}
-                {photosSection}
-              </View>
+              <View style={styles.column}>{progressSection}</View>
             </View>
           ) : (
             <>
-              {profileSection}
+              {profileRow}
               {plansSection}
               {progressSection}
-              {strengthCard}
-              {photosSection}
-              {notesSection}
-              {subscriptionCard}
-              {removeSection}
+              {subscriptionSection}
             </>
           )}
         </>
@@ -734,8 +690,14 @@ const styles = StyleSheet.create({
     flex: 1,
     gap: Spacing.threeHalf,
   },
-  viewAll: {
-    alignSelf: 'flex-start',
+  rowLabel: {
+    flex: 1,
+  },
+  removeBlock: {
+    borderTopWidth: StyleSheet.hairlineWidth,
+    paddingTop: Spacing.three,
+    gap: Spacing.two,
+    alignItems: 'flex-start',
   },
   planActions: {
     flexDirection: 'row',
@@ -759,9 +721,6 @@ const styles = StyleSheet.create({
   },
   monthCard: {
     gap: Spacing.twoHalf,
-  },
-  textCard: {
-    gap: Spacing.one,
   },
   identity: {
     flexDirection: 'row',
@@ -788,9 +747,6 @@ const styles = StyleSheet.create({
   },
   attentionText: {
     flex: 1,
-  },
-  fieldCard: {
-    paddingHorizontal: Spacing.three,
   },
   cardHeader: {
     flexDirection: 'row',
@@ -831,9 +787,5 @@ const styles = StyleSheet.create({
     width: 10,
     height: 10,
     borderRadius: Radii.pill,
-  },
-  noteRow: {
-    paddingVertical: Spacing.three,
-    gap: Spacing.half,
   },
 });

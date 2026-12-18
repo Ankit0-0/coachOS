@@ -75,7 +75,22 @@ type ScreenProps = PropsWithChildren<{
   pinnedHeader?: ReactNode;
   /** Web: a two-column screen that uses the full content width on desktop. */
   wide?: boolean;
+  /**
+   * False for a screen whose own list scrolls, such as a FlatList: children
+   * fill the screen unpadded, and own their padding (`screenListPadding`)
+   * and pull-to-refresh. Defaults to true.
+   */
+  scroll?: boolean;
 }>;
+
+/** The padding `Screen` gives its content, for a list that scrolls on its own. */
+export function screenListPadding(includeBottomTabInset: boolean, bottomInset: number): ViewStyle {
+  return {
+    paddingHorizontal: ScreenPadding,
+    paddingTop: Spacing.three,
+    paddingBottom: (includeBottomTabInset ? BottomTabInset : bottomInset) + Spacing.four,
+  };
+}
 
 /** Page background, safe area, gutter and scroll for every screen. */
 export function Screen({
@@ -87,6 +102,7 @@ export function Screen({
   avoidKeyboard = false,
   pinnedHeader,
   wide = false,
+  scroll = true,
 }: ScreenProps) {
   const theme = useTheme();
   // Tab screens sit above the native tab bar, which clears the navigation bar
@@ -97,33 +113,37 @@ export function Screen({
     <View style={[styles.container, { backgroundColor: theme.bg }]}>
       <SafeAreaView style={[styles.safeArea, wide && styles.wideSafeArea]} edges={['top', 'left', 'right']}>
         {pinnedHeader ? <View style={styles.pinnedHeader}>{pinnedHeader}</View> : null}
-        <KeyboardAvoidingView
-          style={styles.fill}
-          behavior={avoidKeyboard ? KEYBOARD_AVOIDING_BEHAVIOR : undefined}
-          enabled={avoidKeyboard}>
-          <ScrollView
-            showsVerticalScrollIndicator={false}
-            keyboardShouldPersistTaps="handled"
-            keyboardDismissMode={Platform.OS === 'ios' ? 'interactive' : 'on-drag'}
-            refreshControl={
-              onRefresh ? (
-                <RefreshControl
-                  refreshing={refreshing}
-                  onRefresh={onRefresh}
-                  tintColor={theme.textMuted}
-                  colors={[theme.primary]}
-                  progressBackgroundColor={theme.surface}
-                />
-              ) : undefined
-            }
-            contentContainerStyle={[
-              styles.content,
-              includeBottomTabInset ? styles.contentWithTabs : { paddingBottom: Spacing.four + bottom },
-              contentStyle,
-            ]}>
-            {children}
-          </ScrollView>
-        </KeyboardAvoidingView>
+        {scroll ? (
+          <KeyboardAvoidingView
+            style={styles.fill}
+            behavior={avoidKeyboard ? KEYBOARD_AVOIDING_BEHAVIOR : undefined}
+            enabled={avoidKeyboard}>
+            <ScrollView
+              showsVerticalScrollIndicator={false}
+              keyboardShouldPersistTaps="handled"
+              keyboardDismissMode={Platform.OS === 'ios' ? 'interactive' : 'on-drag'}
+              refreshControl={
+                onRefresh ? (
+                  <RefreshControl
+                    refreshing={refreshing}
+                    onRefresh={onRefresh}
+                    tintColor={theme.textMuted}
+                    colors={[theme.primary]}
+                    progressBackgroundColor={theme.surface}
+                  />
+                ) : undefined
+              }
+              contentContainerStyle={[
+                styles.content,
+                includeBottomTabInset ? styles.contentWithTabs : { paddingBottom: Spacing.four + bottom },
+                contentStyle,
+              ]}>
+              {children}
+            </ScrollView>
+          </KeyboardAvoidingView>
+        ) : (
+          <View style={styles.fill}>{children}</View>
+        )}
       </SafeAreaView>
     </View>
   );

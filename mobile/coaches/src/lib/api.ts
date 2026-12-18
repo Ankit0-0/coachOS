@@ -848,7 +848,27 @@ export interface ClientProfile {
   /** Digits only with the country code. Empty or null when the client hasn't added one. */
   phone: string | null;
   onboardedAt: string | null;
+  /** Latest logged weight and the mean of the 7 days ending on it; null with none logged. Absent on an older API. */
+  weightSummary?: { latest: { weightKg: number; date: string }; sevenDayAverageKg: number } | null;
+  /** Why the roster flags this client, most pressing first. Absent on an older API. */
+  attention?: AttentionReason[];
+  /** Null when there is no subscription on record. Absent on an older API. */
+  subscriptionStatus?: SubscriptionStatus | null;
 }
+
+/** One photo in a client's gallery. */
+export interface ClientPhoto {
+  /** Stable across pages and refreshes. */
+  id: string;
+  kind: 'physique' | 'meal';
+  date: string;
+  /** A freshly signed URL, good for about an hour. */
+  url: string;
+  /** "62 kg" for a physique update, the meal's name for a meal photo. */
+  title: string;
+}
+
+export type ClientPhotoKind = 'all' | 'physique' | 'meal';
 
 function queryString(params: Record<string, string>): string {
   return Object.entries(params)
@@ -889,6 +909,19 @@ export const coachClientApi = {
     return apiRequest<{ profile: ClientProfile }>(
       `/coach/clients/${encodeURIComponent(clientId)}/profile`,
     ).then((data) => data.profile);
+  },
+
+  /** A page of the client's photos, newest first. Pass the last page's `nextCursor` as `before`. */
+  listPhotos(
+    clientId: string,
+    params: { kind: ClientPhotoKind; before?: string; limit?: number },
+  ): Promise<{ photos: ClientPhoto[]; nextCursor: string | null }> {
+    const query: Record<string, string> = { kind: params.kind };
+    if (params.before) query.before = params.before;
+    if (params.limit) query.limit = String(params.limit);
+    return apiRequest<{ photos: ClientPhoto[]; nextCursor: string | null }>(
+      `/coach/clients/${encodeURIComponent(clientId)}/photos?${queryString(query)}`,
+    ).then((data) => ({ photos: data.photos, nextCursor: data.nextCursor }));
   },
 
   /** What the client is scheduled to do on each date in the range, one entry per active plan. */

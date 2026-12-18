@@ -1,23 +1,39 @@
+import { Image } from 'expo-image';
 import { SymbolView } from 'expo-symbols';
-import { useEffect, useState, type ComponentProps } from 'react';
-import { ActivityIndicator, Image, Pressable, StyleSheet, View } from 'react-native';
+import { useEffect, useState, type ComponentProps, type ReactNode } from 'react';
+import { ActivityIndicator, Pressable, StyleSheet, View } from 'react-native';
 
+import { MacroFields } from '@/components/macros/MacroFields';
+import { MacroSummary } from '@/components/macros/MacroSummary';
 import { ThemedText } from '@/components/themed-text';
 import { Button } from '@/components/ui/button';
 import { InsetPanel, Row } from '@/components/ui/card';
+import { InlineNotice } from '@/components/ui/inline-notice';
 import { Modal } from '@/components/ui/modal';
 import { Chip } from '@/components/ui/pill';
 import { HitTarget, Radii, Spacing } from '@/constants/theme';
 import { useTheme } from '@/hooks/use-theme';
+import { ApiError, nutritionApi, type CheckIn, type ScheduleEntry } from '@/lib/api';
+import { describeError } from '@/lib/api-errors';
 import { formatDateKey, longDateLabel, weekdayLabel } from '@/lib/dates';
 import { buildDaySections, type DayItem, type DaySection } from '@/lib/day-detail';
-import { ProgressBar, type ThemeColor } from '@coachos/theme';
+import { dayMeals, type DayMeal, type DayMeals } from '@/lib/day-meals';
+import {
+  MACRO_FIELDS,
+  MACRO_LIMITS,
+  formatAmount,
+  macroInputsFrom,
+  macroLine,
+  macrosFromInputs,
+  type MacroInputs,
+  type MacroKey,
+} from '@/lib/macros';
+import { ProgressBar, signedImageSource, type ThemeColor } from '@coachos/theme';
 
 type SymbolName = ComponentProps<typeof SymbolView>['name'];
-type SectionInputs = Parameters<typeof buildDaySections>;
 
 /** Fetches one date's schedule and check-ins. Must be a stable reference. */
-export type DayDetailLoader = (date: string) => Promise<{ schedule: SectionInputs[0]; checkIns: SectionInputs[1] }>;
+export type DayDetailLoader = (date: string) => Promise<{ schedule: ScheduleEntry[]; checkIns: CheckIn[] }>;
 
 type DayDetailModalProps = {
   /** YYYY-MM-DD; null when closed. */
@@ -26,13 +42,45 @@ type DayDetailModalProps = {
   load: DayDetailLoader;
 };
 
-type Result = { key: string; sections: DaySection[] } | { key: string; failed: true };
+type Loaded = { sections: DaySection[]; meals: DayMeals | null };
+type Result = ({ key: string } & Loaded) | { key: string; failed: true };
+type Edit = { values: MacroInputs; invalid: MacroKey | null };
 
 const DONE_ICON: SymbolName = { ios: 'checkmark.circle.fill', android: 'check_circle', web: 'check_circle' };
 const PARTIAL_ICON: SymbolName = { ios: 'circle.lefthalf.filled', android: 'timelapse', web: 'timelapse' };
 const TODO_ICON: SymbolName = { ios: 'circle', android: 'radio_button_unchecked', web: 'radio_button_unchecked' };
 
-/** A past day from the history calendar: what was scheduled and what got logged. Read-only. */
+/** The day's sections, and the diet day's meal numbers where it was logged. */
+function loadedDay({ schedule, checkIns }: { schedule: ScheduleEntry[]; checkIns: CheckIn[] }): Loaded {
+  const diet = schedule.find((entry) => entry.type === 'DIET');
+  const dietCheckIn = diet ? checkIns.find((checkIn) => checkIn.assignmentId === diet.assignmentId) : undefined;
+  return { sections: buildDaySections(schedule, checkIns), meals: dayMeals(diet, dietCheckIn) };
+}
+
+/** Where an eaten meal's numbers came from. */
+function sourceCaption(meal: DayMeal): string | null {
+  if (meal.source === 'COACH') return 'Your numbers';
+  if (meal.source === 'ESTIMATED') return 'Estimated from their photo. Not exact.';
+  if (meal.eaten) return 'Counted as planned';
+  return null;
+}
+
+function fieldError(key: MacroKey): string {
+  const field = MACRO_FIELDS.find((candidate) => candidate.key === key);
+  return `${field?.label ?? 'Each field'} needs a number from 0 to ${formatAmount(MACRO_LIMITS[key])}.`;
+}
+
+/** The statuses that mean something for a correction, named; the rest get the general copy. */
+function saveErrorMessage(error: unknown): string {
+  if (error instanceof ApiError) {
+    if (error.status === 423) return 'Your account is waiting for approval, so you can’t change a client’s numbers yet.';
+    if (error.status === 403) return 'This client isn’t on your roster any more, so you can’t change their numbers.';
+    if (error.status === 404) return 'That meal is no longer in their plan for this day. Pull down to refresh.';
+  }
+  return describeError(error);
+}
+
+/** A past day from the history calendar: what was scheduled and what got logged. */
 export function DayDetailModal({ date, onClose, load }: DayDetailModalProps) {
   const theme = useTheme();
   const [attempt, setAttempt] = useState(0);
@@ -45,8 +93,8 @@ export function DayDetailModal({ date, onClose, load }: DayDetailModalProps) {
     if (!date || isFuture) return;
     let active = true;
     load(date)
-      .then(({ schedule, checkIns }) => {
-        if (active) setResult({ key, sections: buildDaySections(schedule, checkIns) });
+      .then((day) => {
+        if (active) setResult({ key, ...loadedDay(day) });
       })
       .catch(() => {
         if (active) setResult({ key, failed: true });
@@ -55,6 +103,17 @@ export function DayDetailModal({ date, onClose, load }: DayDetailModalProps) {
       active = false;
     };
   }, [date, isFuture, key, load]);
+
+  // After a correction: the same day again, without a spinner.
+  const reloadDay = async () => {
+    if (!date) return;
+    try {
+      const day = await load(date);
+      setResult((current) => (current?.key === key ? { key, ...loadedDay(day) } : current));
+    } catch {
+      // The correction saved; keep the day that's on screen.
+    }
+  };
 
   // Keyed by date, so a slow response for one day never shows under another.
   const current = result?.key === key ? result : null;
@@ -72,9 +131,10 @@ export function DayDetailModal({ date, onClose, load }: DayDetailModalProps) {
     body = (
       <View style={styles.block}>
         <Image
-          source={{ uri: openPhoto }}
+          source={signedImageSource(openPhoto)}
+          cachePolicy="disk"
           style={[styles.fullPhoto, { backgroundColor: theme.surfaceInset }]}
-          resizeMode="contain"
+          contentFit="contain"
           accessibilityLabel="Meal photo"
         />
         <Button label="Back to the day" variant="secondary" onPress={() => setPhoto(null)} />
@@ -99,7 +159,13 @@ export function DayDetailModal({ date, onClose, load }: DayDetailModalProps) {
     );
   } else {
     body = current.sections.map((section) => (
-      <DaySectionView key={section.type} section={section} onOpenPhoto={(url) => setPhoto({ key, url })} />
+      <DaySectionView
+        key={section.type}
+        section={section}
+        meals={section.type === 'DIET' ? current.meals : null}
+        onOpenPhoto={(url) => setPhoto({ key, url })}
+        onSaved={reloadDay}
+      />
     ));
   }
 
@@ -110,8 +176,19 @@ export function DayDetailModal({ date, onClose, load }: DayDetailModalProps) {
   );
 }
 
-function DaySectionView({ section, onOpenPhoto }: { section: DaySection; onOpenPhoto: (url: string) => void }) {
+function DaySectionView({
+  section,
+  meals,
+  onOpenPhoto,
+  onSaved,
+}: {
+  section: DaySection;
+  meals: DayMeals | null;
+  onOpenPhoto: (url: string) => void;
+  onSaved: () => Promise<void>;
+}) {
   const isWorkout = section.type === 'WORKOUT';
+  const mealById = new Map((meals?.meals ?? []).map((meal) => [meal.mealItemId, meal]));
   return (
     <View style={styles.block}>
       <View style={styles.sectionHeader}>
@@ -134,6 +211,13 @@ function DaySectionView({ section, onOpenPhoto }: { section: DaySection; onOpenP
             label={`${section.completed} of ${section.total} ${isWorkout ? 'sets' : 'meals'} done`}
             detail={`${section.percent}%`}
           />
+          {meals?.totals ? (
+            <MacroSummary
+              eaten={meals.totals.eaten}
+              planned={meals.totals.planned}
+              note="Eaten of what you planned. A ticked meal counts as planned until a photo estimate or your numbers replace it."
+            />
+          ) : null}
           {section.logged ? null : (
             <ThemedText type="small" themeColor="textSecondary">
               Nothing logged this day.
@@ -141,9 +225,14 @@ function DaySectionView({ section, onOpenPhoto }: { section: DaySection; onOpenP
           )}
           {section.items.length > 0 ? (
             <InsetPanel>
-              {section.items.map((item) => (
-                <ItemRow key={item.id} item={item} isWorkout={isWorkout} onOpenPhoto={onOpenPhoto} />
-              ))}
+              {section.items.map((item) => {
+                const meal = mealById.get(item.id);
+                return (
+                  <ItemRow key={item.id} item={item} isWorkout={isWorkout} onOpenPhoto={onOpenPhoto}>
+                    {meals && meal ? <MealNumbers checkInId={meals.checkInId} meal={meal} onSaved={onSaved} /> : null}
+                  </ItemRow>
+                );
+              })}
             </InsetPanel>
           ) : null}
         </>
@@ -161,14 +250,101 @@ function DaySectionView({ section, onOpenPhoto }: { section: DaySection; onOpenP
   );
 }
 
+/** What one logged meal came to, and the coach's correction of it. */
+function MealNumbers({
+  checkInId,
+  meal,
+  onSaved,
+}: {
+  checkInId: string;
+  meal: DayMeal;
+  onSaved: () => Promise<void>;
+}) {
+  const [edit, setEdit] = useState<Edit | null>(null);
+  const [isSaving, setIsSaving] = useState(false);
+  const [saveError, setSaveError] = useState<string | null>(null);
+  const caption = sourceCaption(meal);
+
+  const save = async () => {
+    if (!edit) return;
+    const parsed = macrosFromInputs(edit.values);
+    if ('invalid' in parsed) {
+      setEdit({ ...edit, invalid: parsed.invalid });
+      return;
+    }
+    setSaveError(null);
+    setIsSaving(true);
+    try {
+      await nutritionApi.setMacros(checkInId, meal.mealItemId, parsed.macros);
+      setEdit(null);
+      await onSaved();
+    } catch (error) {
+      setSaveError(saveErrorMessage(error));
+    }
+    setIsSaving(false);
+  };
+
+  return (
+    <View style={styles.numbers}>
+      {meal.eaten ? (
+        <ThemedText type="meta" themeColor="textSecondary">
+          {macroLine(meal.eaten)}
+        </ThemedText>
+      ) : null}
+      {caption ? (
+        <ThemedText type="meta" themeColor="textMuted">
+          {caption}
+        </ThemedText>
+      ) : null}
+
+      {edit ? (
+        <View style={styles.editor}>
+          <MacroFields
+            values={edit.values}
+            invalid={edit.invalid}
+            mealLabel={meal.label}
+            onChange={(field, text) => setEdit({ values: { ...edit.values, [field]: text }, invalid: null })}
+          />
+          {edit.invalid ? (
+            <ThemedText type="meta" themeColor="danger">
+              {fieldError(edit.invalid)}
+            </ThemedText>
+          ) : null}
+          <View style={styles.actions}>
+            <Button label="Cancel" variant="ghost" size="sm" onPress={() => setEdit(null)} disabled={isSaving} />
+            <Button label="Save" variant="secondary" size="sm" onPress={save} loading={isSaving} />
+          </View>
+        </View>
+      ) : (
+        <Pressable
+          accessibilityRole="button"
+          accessibilityLabel={`Edit the numbers for ${meal.label}`}
+          hitSlop={Spacing.twoHalf}
+          onPress={() => {
+            setSaveError(null);
+            setEdit({ values: macroInputsFrom(meal.eaten ?? meal.planned), invalid: null });
+          }}
+          style={styles.link}>
+          <ThemedText type="small" themeColor="primary">
+            Edit numbers
+          </ThemedText>
+        </Pressable>
+      )}
+      <InlineNotice message={saveError} onDismiss={() => setSaveError(null)} />
+    </View>
+  );
+}
+
 function ItemRow({
   item,
   isWorkout,
   onOpenPhoto,
+  children,
 }: {
   item: DayItem;
   isWorkout: boolean;
   onOpenPhoto: (url: string) => void;
+  children?: ReactNode;
 }) {
   const theme = useTheme();
   const status = item.done >= item.total ? 'done' : item.done > 0 ? 'partial' : 'todo';
@@ -193,13 +369,19 @@ function ItemRow({
             “{comment}”
           </ThemedText>
         ))}
+        {children}
       </View>
       {photoUrl ? (
         <Pressable
           accessibilityRole="button"
           accessibilityLabel={`Open the photo of ${item.name}`}
           onPress={() => onOpenPhoto(photoUrl)}>
-          <Image source={{ uri: photoUrl }} style={[styles.thumb, { backgroundColor: theme.surfaceInset }]} />
+          <Image
+            source={signedImageSource(photoUrl)}
+            cachePolicy="disk"
+            contentFit="cover"
+            style={[styles.thumb, { backgroundColor: theme.surfaceInset }]}
+          />
         </Pressable>
       ) : null}
     </Row>
@@ -221,6 +403,22 @@ const styles = StyleSheet.create({
   itemText: {
     flex: 1,
     gap: Spacing.half,
+  },
+  numbers: {
+    gap: Spacing.half,
+  },
+  editor: {
+    gap: Spacing.two,
+    marginTop: Spacing.two,
+  },
+  actions: {
+    flexDirection: 'row',
+    justifyContent: 'flex-end',
+    gap: Spacing.two,
+  },
+  link: {
+    alignSelf: 'flex-start',
+    paddingVertical: Spacing.one,
   },
   thumb: {
     width: HitTarget,

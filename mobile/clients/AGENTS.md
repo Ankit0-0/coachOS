@@ -40,7 +40,9 @@ skipped function.
 Native modules in use include `expo-secure-store`, `expo-notifications`,
 `expo-image-picker`, `expo-apple-authentication`,
 `@react-native-google-signin/google-signin`, `@sentry/react-native`,
-`expo-symbols` and `expo-image`, and in the **coach app**
+`expo-symbols`, `expo-image` (signed photos use `signedImageSource` from
+the theme with `cachePolicy="disk"`) and `expo-image-manipulator`
+(`image-upload.ts` shrinks photos before upload), and in the **coach app**
 `expo-document-picker` (plan import). `expo-dev-client` and `expo-updates`
 are **not** installed (§13).
 

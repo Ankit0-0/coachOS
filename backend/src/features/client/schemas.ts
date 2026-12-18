@@ -17,3 +17,10 @@ export const weightQuerySchema = z.object({
   from: z.string().regex(DATE_PATTERN, "from must be formatted YYYY-MM-DD"),
   to: z.string().regex(DATE_PATTERN, "to must be formatted YYYY-MM-DD"),
 });
+
+export const photosQuerySchema = z.object({
+  kind: z.enum(["all", "physique", "meal"]).default("all"),
+  /** The `nextCursor` of the previous page; opaque to the app. */
+  before: z.string().min(1).max(1000).optional(),
+  limit: z.coerce.number().int().min(1).max(60).default(30),
+});
