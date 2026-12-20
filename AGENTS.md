@@ -192,7 +192,8 @@ it shipped with until the person installs a new build.
 ## 5. Backend deployment facts
 
 - Render builds `backend/Dockerfile` with the **repo root** as the build
-  context. The container runs `prisma migrate deploy && tsx src/server.ts`,
+  context. The container runs `prisma migrate deploy && node dist/server.js`
+  (compiled JS; never `tsx` in production, see `backend/AGENTS.md`),
   so every migration merged to `main` runs against production on the next
   deploy. A failing migration takes the API down. See `backend/AGENTS.md`
   §10 before writing one.

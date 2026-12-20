@@ -13,6 +13,7 @@ admin-website/
 **/.env
 **/.env.*
 
+backend/dist/
 backend/tests/
 backend/coverage/
 **/*.log
