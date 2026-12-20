@@ -16,8 +16,8 @@ RUN corepack enable
 COPY pnpm-workspace.yaml package.json pnpm-lock.yaml ./
 COPY backend/package.json backend/
 
-# Dev dependencies are installed on purpose and never pruned: `start` runs
-# TypeScript through tsx, so tsx has to be present at runtime.
+# Dev dependencies are installed on purpose and never pruned: the `prisma` CLI
+# (a dev dependency) runs `migrate deploy` on every boot.
 RUN pnpm install --frozen-lockfile --filter backend...
 
 # ---------------------------------------------------------------------------
@@ -31,6 +31,10 @@ COPY backend/ backend/
 # connects, so a placeholder is enough here; the real value comes at runtime.
 RUN DATABASE_URL="postgresql://build:build@localhost:5432/build" \
     pnpm --filter backend exec prisma generate
+
+# Compile to dist/ after generating the client: tsc needs its types. `exec`,
+# not `run`, for the same pre-script check reason as the CMD below.
+RUN pnpm --filter backend exec tsc -p tsconfig.build.json
 
 # ---------------------------------------------------------------------------
 # runtime
@@ -63,4 +67,7 @@ HEALTHCHECK --interval=30s --timeout=5s --start-period=30s --retries=3 \
 # has no reason to run a package manager on boot, and pnpm's pre-script
 # dependency check tries an install that fails in this filtered workspace.
 # Dropping pnpm also removes corepack from the cold-start path.
-CMD ["sh", "-c", "./node_modules/.bin/prisma migrate deploy && ./node_modules/.bin/tsx src/server.ts"]
+# Plain node on compiled JS, never tsx or --enable-source-maps: both keep
+# node_modules source in memory, and a PDF import ran the instance out of heap.
+# `exec` makes node PID 1 so Render's SIGTERM reaches the shutdown handler.
+CMD ["sh", "-c", "./node_modules/.bin/prisma migrate deploy && exec node dist/server.js"]

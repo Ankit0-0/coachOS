@@ -1,5 +1,5 @@
-import ExcelJS from "exceljs";
-import { PDFParse } from "pdf-parse";
+// pdf-parse and exceljs load on first import, not at boot: plan import is rare
+// and pdfjs alone is several MB of code.
 
 /** What goes to the model: a document's text, or pictures of it. */
 export type ExtractedDocument =
@@ -87,6 +87,7 @@ export function parseCsv(input: string): string[][] {
 }
 
 async function xlsxToText(bytes: Buffer): Promise<string> {
+  const { default: ExcelJS } = await import("exceljs");
   const workbook = new ExcelJS.Workbook();
   await workbook.xlsx.load(Uint8Array.from(bytes).buffer);
   return workbook.worksheets
@@ -109,6 +110,7 @@ async function xlsxToText(bytes: Buffer): Promise<string> {
 }
 
 async function pdfContent(bytes: Buffer): Promise<ExtractedDocument> {
+  const { PDFParse } = await import("pdf-parse");
   const parser = new PDFParse({ data: new Uint8Array(bytes) });
   try {
     const result = await parser.getText({ first: MAX_PDF_TEXT_PAGES });

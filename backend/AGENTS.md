@@ -3,8 +3,12 @@
 Read the root `AGENTS.md` first. This file adds the backend's rules and
 never relaxes the root's. Stack: Node 22, Express 5, TypeScript (ESM,
 `module: nodenext`), Prisma 7 with the `@prisma/adapter-pg` driver adapter,
-PostgreSQL 16, Zod 4, pino, Vitest + supertest, run by `tsx`. There is no
-build step: production runs the TypeScript source through `tsx`.
+PostgreSQL 16, Zod 4, pino, Vitest + supertest. `tsx` runs the source in
+development and the one-off scripts. Production runs compiled `dist/`
+(`tsc -p tsconfig.build.json`) with plain `node`: NEVER `tsx` and never
+`--enable-source-maps` in the container. tsx keeps transformed `node_modules`
+and source maps in memory, and importing a PDF ran the 512 MB instance out
+of heap.
 
 ## 1. Layout
 
@@ -432,10 +436,11 @@ pnpm test                            # vitest run
 - **Pool**: max 5 connections (`DB_POOL_MAX`), against Aiven's limit of 20
   across the app, migrations, a second instance during deploys, and psql.
 - **Docker**: the image is built from the repo root. The runtime calls
-  `./node_modules/.bin/prisma` and `./node_modules/.bin/tsx` directly. NEVER
+  `./node_modules/.bin/prisma` and `exec node dist/server.js` directly
+  (`exec` makes node PID 1, so SIGTERM reaches the shutdown handler). NEVER
   run pnpm, npm or corepack in the runtime stage or the start command.
-  Dev dependencies are deliberately kept, because `tsx` runs in production.
-  Don't prune them.
+  Dev dependencies are deliberately kept, because the `prisma` CLI runs
+  `migrate deploy` on boot. Don't prune them.
 - **Push**: Expo push through `utils/push.ts`. Copy lives in
   `features/notification/messages.ts`. Push copy never includes health
   data, weights or notes, because lock screens show it.
