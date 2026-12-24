@@ -229,11 +229,16 @@ model Plan {
   customForClientId String?
   customForClient   User?   @relation("CustomPlanClient", fields: [customForClientId], references: [id], onDelete: Cascade)
 
+  /// Set when a plan that clients have used is "deleted": hidden from lists,
+  /// the limit and new assignments, but kept so their history stays intact.
+  archivedAt DateTime?
+
   assignments PlanAssignment[]
 
   @@index([createdById])
   @@index([type])
   @@index([customForClientId])
+  @@index([createdById, type, archivedAt])
 }
 
 model PlanAssignment {
