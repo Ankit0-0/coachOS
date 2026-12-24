@@ -3,6 +3,7 @@ import { useCallback, useState } from 'react';
 import { ActivityIndicator, Linking, StyleSheet, View } from 'react-native';
 import { ListRow } from '@coachos/theme';
 
+import { CallRequestCard } from '@/components/call-requests/CallRequestCard';
 import { MonthNavigator } from '@/components/client-detail/MonthNavigator';
 import { DetailHeader } from '@/components/detail-header';
 import { ScheduleMonthGrid } from '@/components/schedule/ScheduleMonthGrid';
@@ -17,11 +18,12 @@ import { Radii, Spacing } from '@/constants/theme';
 import { useAuth } from '@/contexts/auth';
 import { useRefresh } from '@/hooks/use-refresh';
 import { useDesktopLayout, useTheme } from '@/hooks/use-theme';
-import { sessionApi, type CoachSession, type SessionOccurrence } from '@/lib/api';
+import { callRequestApi, sessionApi, type CoachCallRequest, type CoachSession, type SessionOccurrence } from '@/lib/api';
 import { describeError } from '@/lib/api-errors';
+import { callDays, callsOn, callStatusLabel, replaceCallRequest } from '@/lib/call-request-rows';
 import { clockLabel, googleCalendarUrl } from '@/lib/calls';
 import { confirmDestructive } from '@/lib/confirm';
-import { addDays, formatDateKey, monthRange } from '@/lib/dates';
+import { addDays, formatDateKey, isDateKey, monthRange, parseDateKey } from '@/lib/dates';
 import {
   attendeeLabel,
   groupByDate,
@@ -39,20 +41,42 @@ function openForm(params: FormParams) {
   router.push({ pathname: '/session-form', params });
 }
 
+/** Calls clients asked for in the window, or null when they didn't load. */
+async function loadCalls(from: string, to: string): Promise<CoachCallRequest[] | null> {
+  try {
+    return await callRequestApi.list(from, to);
+  } catch {
+    return null;
+  }
+}
+
+/** The month and day to open on: a push's `?date=`, or today. */
+function startingDay(initialDate: string | undefined, today: string): string {
+  return initialDate && isDateKey(initialDate) ? initialDate : today;
+}
+
 /**
  * The coach's calendar: a month of one-off calls and weekly classes. Tapping
  * a day lists its sessions; tapping one edits it, and a weekly one first asks
- * whether to change just that day or the whole series.
+ * whether to change just that day or the whole series. Intro calls clients
+ * asked for show on their day too.
  */
-export function CalendarScreen() {
+export function CalendarScreen({ initialDate }: { initialDate?: string }) {
   const theme = useTheme();
   const isDesktop = useDesktopLayout();
   const { user } = useAuth();
   const now = new Date();
   const today = formatDateKey(now);
 
-  const [viewedMonth, setViewedMonth] = useState({ year: now.getFullYear(), month: now.getMonth() });
-  const [selected, setSelected] = useState(today);
+  const [viewedMonth, setViewedMonth] = useState(() => {
+    const start = parseDateKey(startingDay(initialDate, today));
+    return { year: start.getFullYear(), month: start.getMonth() };
+  });
+  const [selected, setSelected] = useState(() => startingDay(initialDate, today));
+  const [calls, setCalls] = useState<CoachCallRequest[]>([]);
+  const [callsFailed, setCallsFailed] = useState(false);
+  /** The call whose card is open under the day's list. */
+  const [openCallId, setOpenCallId] = useState<string | null>(null);
   const [sessions, setSessions] = useState<CoachSession[]>([]);
   const [occurrences, setOccurrences] = useState<SessionOccurrence[]>([]);
   const [isLoading, setIsLoading] = useState(true);
@@ -68,6 +92,7 @@ export function CalendarScreen() {
   const windowTo = addDays(month.to, 1);
 
   const load = useCallback(async () => {
+    const callsLoad = loadCalls(windowFrom, windowTo);
     try {
       const data = await sessionApi.list(windowFrom, windowTo);
       setSessions(data.sessions);
@@ -76,6 +101,9 @@ export function CalendarScreen() {
     } catch (error) {
       setLoadError(describeError(error));
     }
+    const loadedCalls = await callsLoad;
+    setCallsFailed(loadedCalls === null);
+    if (loadedCalls) setCalls(loadedCalls);
     setIsLoading(false);
   }, [windowFrom, windowTo]);
 
@@ -89,6 +117,8 @@ export function CalendarScreen() {
   const byDate = groupByDate(occurrences);
   const counts = Object.fromEntries(Object.entries(byDate).map(([dateKey, list]) => [dateKey, list.length]));
   const dayOccurrences = byDate[selected] ?? [];
+  const dayCalls = callsOn(calls, selected);
+  const openCall = dayCalls.find((call) => call.id === openCallId) ?? null;
   const weeklyClasses = sessions.filter(
     (session) => session.recurrence === 'WEEKLY' && (session.cancelledAt === null || session.cancelledAt > today),
   );
@@ -100,11 +130,13 @@ export function CalendarScreen() {
     const isThisMonth = shifted.getFullYear() === now.getFullYear() && shifted.getMonth() === now.getMonth();
     setSelected(isThisMonth ? today : formatDateKey(shifted));
     setChoosing(null);
+    setOpenCallId(null);
   };
 
   const selectDay = (dateKey: string) => {
     setSelected(dateKey);
     setChoosing(null);
+    setOpenCallId(null);
     setActionError(null);
   };
 
@@ -167,6 +199,7 @@ export function CalendarScreen() {
         year={viewedMonth.year}
         month={viewedMonth.month}
         counts={counts}
+        callDays={callDays(calls)}
         today={today}
         selected={selected}
         onSelect={selectDay}
@@ -216,11 +249,41 @@ export function CalendarScreen() {
   const daySection = (
     <Section title={relativeDayLabel(selected, today)}>
       {actionError ? errorBanner(actionError) : null}
-      {dayOccurrences.length === 0 ? (
+      {callsFailed ? (
+        <ThemedText type="small" themeColor="danger">
+          Call requests didn&apos;t load. Pull down to try again.
+        </ThemedText>
+      ) : null}
+      {dayCalls.length > 0 ? (
+        <View style={styles.calls}>
+          <ThemedText type="smallBold" themeColor="textSecondary">
+            Calls
+          </ThemedText>
+          <Card padded={false} style={styles.list}>
+            {dayCalls.map((call, index) => (
+              <ListRow
+                key={call.id}
+                label={`Call with ${call.client.name}`}
+                description={callStatusLabel(call.status)}
+                divider={index < dayCalls.length - 1}
+                onPress={() => setOpenCallId(openCallId === call.id ? null : call.id)}
+              />
+            ))}
+          </Card>
+          {openCall ? (
+            <CallRequestCard
+              request={openCall}
+              today={today}
+              onChanged={(updated) => setCalls((current) => replaceCallRequest(current, updated))}
+            />
+          ) : null}
+        </View>
+      ) : null}
+      {dayOccurrences.length === 0 && dayCalls.length === 0 ? (
         <ThemedText type="small" themeColor="textSecondary">
           Nothing booked this day.
         </ThemedText>
-      ) : (
+      ) : dayOccurrences.length === 0 ? null : (
         <Card padded={false} style={styles.list}>
           {dayOccurrences.map((occurrence, index) => (
             <ListRow
@@ -315,6 +378,9 @@ const styles = StyleSheet.create({
   },
   choice: {
     gap: Spacing.three,
+  },
+  calls: {
+    gap: Spacing.two,
   },
   choiceHeader: {
     flexDirection: 'row',

@@ -4,6 +4,8 @@ import { ActivityIndicator, Pressable, StyleSheet, View } from 'react-native';
 
 import { AccountSection } from '@/components/profile/account-section';
 import { AiSection } from '@/components/profile/ai-section';
+import { LabelEditor } from '@/components/profile/LabelEditor';
+import { ReviewsSheet } from '@/components/profile/ReviewsSheet';
 import { RemindersSection } from '@/components/profile/reminders-section';
 import { ScreenScaffold } from '@/components/screen-scaffold';
 import { ThemedText } from '@/components/themed-text';
@@ -16,11 +18,13 @@ import { Section } from '@/components/ui/section';
 import { Radii, Spacing } from '@/constants/theme';
 import { useRefresh } from '@/hooks/use-refresh';
 import { useTheme } from '@/hooks/use-theme';
-import { coachInviteApi, coachProfileApi, planApi, type CoachProfile } from '@/lib/api';
+import { coachInviteApi, coachProfileApi, coachReviewApi, planApi, type CoachProfile, type CoachReviews } from '@/lib/api';
+import { ratingRowLabel } from '@/lib/call-request-rows';
 import { withPending } from '@/lib/async-task';
 import { pickAndUploadImage } from '@/lib/image-upload';
 import { isValidUpiId } from '@/lib/payment';
 import { formatPhone, INVALID_PHONE_MESSAGE, parsePhone, phoneFieldHint, phoneForEditing } from '@/lib/phone';
+import { CERTIFICATION_LIMITS, LANGUAGE_LIMITS } from '@/lib/profile-labels';
 import { AppearanceSection, ListRow, TextField, Toggle } from '@coachos/theme';
 
 type Stats = { clients: number; workoutPlans: number; dietPlans: number };
@@ -69,16 +73,23 @@ export function ProfileScreen() {
   const [isSavingListing, setIsSavingListing] = useState(false);
   const [listingError, setListingError] = useState<string | null>(null);
   const [avatarError, setAvatarError] = useState<string | null>(null);
+  const [isSavingCalls, setIsSavingCalls] = useState(false);
+  const [callsError, setCallsError] = useState<string | null>(null);
+  const [reviews, setReviews] = useState<CoachReviews | null>(null);
+  const [showReviews, setShowReviews] = useState(false);
 
   const load = useCallback(async () => {
     try {
-      const [nextProfile, clients, workout, diet] = await Promise.all([
+      const [nextProfile, clients, workout, diet, nextReviews] = await Promise.all([
         coachProfileApi.get(),
         coachInviteApi.list('ACCEPTED'),
         planApi.list('WORKOUT'),
         planApi.list('DIET'),
+        // Secondary: the row just stays hidden without it.
+        coachReviewApi.list().catch(() => null),
       ]);
       setProfile(nextProfile);
+      setReviews(nextReviews);
       setStats({
         clients: clients.length,
         workoutPlans: workout.own.length,
@@ -112,6 +123,37 @@ export function ProfileScreen() {
       setListingError(errorMessage(error));
     }
     setIsSavingListing(false);
+  };
+
+  /** Optimistic, like the Explore switch. */
+  const handleCallsChange = async (accepts: boolean) => {
+    if (!profile || isSavingCalls) return;
+    const previous = profile;
+    setCallsError(null);
+    setIsSavingCalls(true);
+    setProfile({ ...profile, acceptsCallRequests: accepts });
+    try {
+      setProfile(await coachProfileApi.update({ acceptsCallRequests: accepts }));
+    } catch (error) {
+      setProfile(previous);
+      setCallsError(errorMessage(error));
+    }
+    setIsSavingCalls(false);
+  };
+
+  /** Saves a certifications or languages list as it's edited; the error to show, or null. */
+  const saveLabels = async (field: 'certifications' | 'languages', next: string[]): Promise<string | null> => {
+    if (!profile) return null;
+    const previous = profile;
+    setProfile({ ...profile, [field]: next });
+    const changes = { [field]: next };
+    try {
+      setProfile(await coachProfileApi.update(changes));
+      return null;
+    } catch (error) {
+      setProfile(previous);
+      return errorMessage(error);
+    }
   };
 
   const handleAvatarPress = async () => {
@@ -433,6 +475,7 @@ export function ProfileScreen() {
                 accessibilityLabel="Show me in Explore"
               />
             }
+            divider
           />
           {profile.listedInExplore && profile.approvalStatus !== 'APPROVED' ? (
             <ThemedText type="meta" style={styles.listingNote}>
@@ -446,8 +489,55 @@ export function ProfileScreen() {
               </ThemedText>
             </View>
           ) : null}
+          <ListRow
+            label="Accept intro calls"
+            description="Clients can ask for a call on one of the next 5 days."
+            trailing={
+              <Toggle
+                value={profile.acceptsCallRequests ?? true}
+                onValueChange={(accepts) => void handleCallsChange(accepts)}
+                disabled={isSavingCalls}
+                accessibilityLabel="Accept intro calls"
+              />
+            }
+            divider={reviews !== null}
+          />
+          {callsError ? (
+            <View style={[styles.errorBanner, styles.listingNote, { backgroundColor: theme.dangerSoft }]}>
+              <ThemedText type="small" themeColor="danger">
+                {callsError}
+              </ThemedText>
+            </View>
+          ) : null}
+          {reviews ? (
+            <ListRow
+              label="Your rating"
+              description={ratingRowLabel(reviews.average, reviews.count)}
+              onPress={() => setShowReviews(true)}
+            />
+          ) : null}
+        </Card>
+        <Card style={styles.labelsCard}>
+          <LabelEditor
+            title="Certifications"
+            helper="Shown on your Explore profile as listed by you."
+            placeholder="For example, ACE Personal Trainer"
+            values={profile.certifications ?? []}
+            limits={CERTIFICATION_LIMITS}
+            onChange={(next) => saveLabels('certifications', next)}
+          />
+          <LabelEditor
+            title="Languages"
+            helper="The languages you coach in."
+            placeholder="For example, Hindi"
+            values={profile.languages ?? []}
+            limits={LANGUAGE_LIMITS}
+            onChange={(next) => saveLabels('languages', next)}
+          />
         </Card>
       </Section>
+
+      {showReviews && reviews ? <ReviewsSheet reviews={reviews} onClose={() => setShowReviews(false)} /> : null}
 
       <RemindersSection />
 
@@ -544,5 +634,8 @@ const styles = StyleSheet.create({
   listingNote: {
     marginHorizontal: Spacing.threeHalf,
     marginBottom: Spacing.threeHalf,
+  },
+  labelsCard: {
+    gap: Spacing.four,
   },
 });

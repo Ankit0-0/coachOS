@@ -156,6 +156,22 @@ describe("admin endpoints", () => {
       expect(res.body.coach.clients[0].id).toBe(client.id);
     });
 
+    it("shows the certifications and languages the coach lists", async () => {
+      await prisma.coachProfile.upsert({
+        where: { userId: coach.id },
+        update: { certifications: ["ACE Personal Trainer"], languages: ["Hindi", "English"] },
+        create: { userId: coach.id, certifications: ["ACE Personal Trainer"], languages: ["Hindi", "English"] },
+      });
+
+      const res = await api
+        .get(`/v1/admin/coaches/${coach.id}`)
+        .set("Authorization", `Bearer ${admin.token}`);
+
+      expect(res.status).toBe(200);
+      expect(res.body.coach.certifications).toEqual(["ACE Personal Trainer"]);
+      expect(res.body.coach.languages).toEqual(["Hindi", "English"]);
+    });
+
     it("returns 404 for an id that isn't a coach", async () => {
       const res = await api
         .get(`/v1/admin/coaches/${client.id}`)
