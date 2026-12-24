@@ -16,6 +16,8 @@ function respondToImportError(response: Response, request: Request, error: unkno
   } else if (code === "FORBIDDEN_KEY") {
     getLogger().warn({ url: request.originalUrl }, "plan-imports: rejected — key is not the caller's import");
     sendError(response, 403);
+  } else if (code === "AI_CONSENT_REQUIRED") {
+    sendError(response, 403);
   } else if (code === "UNSUPPORTED_FILE" || code === "FILE_TOO_LARGE") {
     getLogger().debug({ reason: code }, "plan-imports: rejected — file can't be read");
     sendError(response, 400);

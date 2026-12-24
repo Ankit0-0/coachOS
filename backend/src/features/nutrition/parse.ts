@@ -132,7 +132,7 @@ const PARSE_SYSTEM_PROMPT = [
  * rest go to the model in one call. When the model can't help, a leftover
  * segment stays as one unweighed item, so it shows as "needs a number".
  */
-export async function parseLabels(labels: string[]): Promise<ParsedItem[][]> {
+export async function parseLabels(labels: string[], options: { allowAi: boolean }): Promise<ParsedItem[][]> {
   const segmentsByLabel = labels.map(splitLabel);
   const parsed = segmentsByLabel.map((segments) => segments.map(parseSegment));
 
@@ -144,7 +144,8 @@ export async function parseLabels(labels: string[]): Promise<ParsedItem[][]> {
   );
 
   const fromModel = new Map<number, ParsedItem[]>();
-  if (leftovers.length > 0) {
+  // Without the user's consent, leftovers stay "needs a number".
+  if (leftovers.length > 0 && options.allowAi) {
     const result = await getAiProvider().complete(
       {
         system: PARSE_SYSTEM_PROMPT,

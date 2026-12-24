@@ -3,7 +3,8 @@ import { Router, type Request, type Response } from "express";
 import { getLogger } from "../../config/logger.js";
 import { requireAuth } from "../../middleware/auth.js";
 import { sendError } from "../../utils/http-error.js";
-import { deleteAccount, getCurrentUser } from "./service.js";
+import { aiConsentSchema } from "./schemas.js";
+import { confirmAge, deleteAccount, getCurrentUser, setAiConsent } from "./service.js";
 
 /** Mounted at /v1/account. */
 export const accountRouter: ReturnType<typeof Router> = Router();
@@ -58,3 +59,49 @@ meRouter.get("/", requireAuth, async (request: Request, response: Response) => {
     sendError(response, 500);
   }
 });
+
+/** "I'm 18 or older", for accounts made without the sign-up checkbox. No body. */
+meRouter.post("/age-confirmation", requireAuth, async (request: Request, response: Response) => {
+  const userId = request.user?.id;
+  if (!userId) {
+    sendError(response, 401);
+    return;
+  }
+  try {
+    response.json({ message: "Age confirmed.", user: await confirmAge(userId) });
+  } catch (error) {
+    respondToMeError(response, request, error);
+  }
+});
+
+/** Turns AI features on or off for the signed-in user. */
+meRouter.put("/ai-consent", requireAuth, async (request: Request, response: Response) => {
+  const userId = request.user?.id;
+  if (!userId) {
+    sendError(response, 401);
+    return;
+  }
+  const parsed = aiConsentSchema.safeParse(request.body);
+  if (!parsed.success) {
+    getLogger().debug({ issues: parsed.error.flatten() }, "PUT /me/ai-consent: rejected — invalid request body");
+    sendError(response, 400);
+    return;
+  }
+  try {
+    response.json({ message: "AI consent saved.", user: await setAiConsent(userId, parsed.data.granted) });
+  } catch (error) {
+    respondToMeError(response, request, error);
+  }
+});
+
+function respondToMeError(response: Response, request: Request, error: unknown): void {
+  const code = error instanceof Error ? error.message : "INTERNAL_ERROR";
+  if (code === "USER_NOT_FOUND") {
+    // A valid token for an account that no longer exists, as GET /me answers it.
+    getLogger().warn({ url: request.originalUrl }, "me: rejected — the account no longer exists");
+    sendError(response, 401);
+  } else {
+    getLogger().error({ err: error, url: request.originalUrl }, "me: unexpected error");
+    sendError(response, 500);
+  }
+}

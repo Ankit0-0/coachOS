@@ -71,6 +71,11 @@ export async function createAdmin(prefix: string): Promise<TestUser> {
   return { id: user.id, email, token: res.body.accessToken as string };
 }
 
+/** Turns AI features on for a test user, as the consent sheet does. */
+export async function grantAiConsent(user: TestUser): Promise<void> {
+  await prisma.user.update({ where: { id: user.id }, data: { aiConsentAt: new Date() } });
+}
+
 /** Coach invites the client and the client accepts. Returns the invite id. */
 export async function createAcceptedInvite(coach: TestUser, client: TestUser): Promise<string> {
   const inviteRes = await api

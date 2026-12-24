@@ -17,10 +17,18 @@ const RESET_CODE_TTL_MINUTES = 15;
 /** Failed guesses allowed against one token before it's burned. */
 const RESET_MAX_ATTEMPTS = 5;
 
-type PublicUser = Pick<User, "id" | "email" | "name" | "role">;
+type PublicUser = Pick<User, "id" | "email" | "name" | "role"> & { ageConfirmed: boolean; aiConsent: boolean };
 
-function publicUser(user: User): PublicUser {
-  return { id: user.id, email: user.email, name: user.name, role: user.role };
+/** What the apps get for the signed-in user, from sign-in and from GET /me alike. */
+export function publicUser(user: Pick<User, "id" | "email" | "name" | "role" | "ageConfirmedAt" | "aiConsentAt">): PublicUser {
+  return {
+    id: user.id,
+    email: user.email,
+    name: user.name,
+    role: user.role,
+    ageConfirmed: user.ageConfirmedAt !== null,
+    aiConsent: user.aiConsentAt !== null,
+  };
 }
 
 function result(user: User) {
@@ -43,6 +51,8 @@ export async function register(input: {
   password: string;
   name: string;
   role: RegisterableRole;
+  /** The sign-up checkbox; older builds don't send it and meet the age gate instead. */
+  ageConfirmed?: true | undefined;
 }) {
   const email = normalizeEmail(input.email);
   const existing = await prisma.user.findUnique({ where: { email } });
@@ -60,6 +70,7 @@ export async function register(input: {
       // Coaches wait for an admin; clients have nothing to be approved for,
       // so the column stays null rather than carrying a meaningless value.
       ...(input.role === "COACH" ? { coachApprovalStatus: "PENDING" as const } : {}),
+      ...(input.ageConfirmed ? { ageConfirmedAt: new Date() } : {}),
     },
   });
   getLogger().info({ userId: user.id, email, role: user.role }, "register: new user created");

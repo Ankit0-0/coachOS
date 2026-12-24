@@ -3,6 +3,7 @@ import { z } from "zod";
 
 import { getLogger } from "../../config/logger.js";
 import { prisma } from "../../config/prisma.config.js";
+import { assertAiConsent, hasAiConsent } from "../../utils/ai-consent.js";
 import { dateKeyOf, parseDateKey, type DateKey } from "../../utils/calendar.js";
 import { findAcceptedInvite } from "../../utils/coach-access.js";
 import { assertCoachApproved } from "../../utils/coach-approval.js";
@@ -47,8 +48,9 @@ export type ParsedMeal = {
 /** Labels to items to macros. Writes nothing. */
 export async function parseMeals(coachId: string, labels: string[]): Promise<ParsedMeal[]> {
   await assertCoachApproved(coachId);
+  const allowAi = await hasAiConsent(coachId);
   const unique = [...new Set(labels)];
-  const parsed = await parseLabels(unique);
+  const parsed = await parseLabels(unique, { allowAi });
   const byLabel = new Map(
     unique.map((label, index) => {
       const items = (parsed[index] ?? []).map(lookUpItem);
@@ -288,6 +290,7 @@ async function judgePortions(key: string, portions: Portion[]): Promise<number[]
  * explicit call: never from the check-in save, which must stay fast.
  */
 export async function estimateMeal(clientId: string, input: { assignmentId: string; date: DateKey; mealItemId: string }) {
+  await assertAiConsent(clientId);
   const assignment = await clientAssignment(clientId, input.assignmentId);
   const meal = dietDayMeals(assignment, input.date).find((candidate) => candidate.id === input.mealItemId);
   if (!meal) throw new Error("MEAL_NOT_FOUND");

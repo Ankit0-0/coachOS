@@ -13,7 +13,7 @@ vi.mock("../src/features/upload/service.js", async (importOriginal) => {
   };
 });
 
-const { api, cleanupUser, createAcceptedInvite, registerPendingCoach, registerUser } = await import("./helpers.js");
+const { api, cleanupUser, createAcceptedInvite, grantAiConsent, registerPendingCoach, registerUser } = await import("./helpers.js");
 const { nullAiProvider, setAiProviderForTesting } = await import("../src/features/ai/index.js");
 const { prisma } = await import("../src/config/prisma.config.js");
 type TestUser = Awaited<ReturnType<typeof registerUser>>;
@@ -95,6 +95,7 @@ describe("nutrition", () => {
     otherClient = await registerUser("CLIENT", "nutriclient2");
     await createAcceptedInvite(coach, client);
     await createAcceptedInvite(otherCoach, otherClient);
+    for (const user of [coach, client, otherClient]) await grantAiConsent(user);
 
     const plan = await api
       .post("/v1/coach/plans")
@@ -202,6 +203,24 @@ describe("nutrition", () => {
       expect(spinach.macros).not.toBeNull();
     });
 
+    it("never calls the provider without the coach's AI consent, and leaves the rest as 'needs a number'", async () => {
+      const { provider, calls } = stubProvider({ items: [{ segment: 0, food: "dal", quantity: 0.5, unit: "katori" }] });
+      setAiProviderForTesting(provider);
+      await prisma.user.update({ where: { id: coach.id }, data: { aiConsentAt: null } });
+
+      const res = await api
+        .post("/v1/coach/nutrition/parse-meals")
+        .set(auth(coach))
+        .send({ labels: ["Lunch: 100 g paneer, half katori dal"] });
+
+      await grantAiConsent(coach);
+      expect(res.status).toBe(200);
+      expect(calls).toHaveLength(0);
+      const [paneer, dal] = res.body.meals[0].items;
+      expect(paneer).toMatchObject({ food: "paneer", grams: 100 });
+      expect(dal).toMatchObject({ food: "half katori dal", macros: null });
+    });
+
     it("keeps an unparsed part as 'needs a number' when the model is unavailable", async () => {
       setAiProviderForTesting(nullAiProvider);
       const res = await api
@@ -280,6 +299,21 @@ describe("nutrition", () => {
       await saveCheckIn({ snack: mealKey("snack") });
       expect((await estimate("dinner")).status).toBe(404);
       expect((await estimate("snack")).status).toBe(409);
+    });
+
+    it("answers 403 without AI consent, before reading the photo or calling the provider", async () => {
+      const { provider, calls } = stubProvider({ items: [{ food: "paneer", portionEaten: 1 }, { food: "eggs", portionEaten: 1 }] });
+      setAiProviderForTesting(provider);
+      await saveCheckIn({ breakfast: mealKey("b-consent") });
+      await prisma.user.update({ where: { id: client.id }, data: { aiConsentAt: null } });
+
+      expect((await estimate("breakfast")).status).toBe(403);
+      expect(calls).toHaveLength(0);
+      expect(photoReads).toEqual([]);
+
+      await grantAiConsent(client);
+      expect((await estimate("breakfast")).status).toBe(200);
+      expect(calls).toHaveLength(1);
     });
 
     it("falls back to the planned macros when the provider is down, and answers 200", async () => {

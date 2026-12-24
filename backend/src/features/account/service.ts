@@ -2,6 +2,7 @@ import { getLogger } from "../../config/logger.js";
 import { prisma } from "../../config/prisma.config.js";
 import { APPLE_PROVIDER } from "../../constants/auth.js";
 import { revokeAppleToken } from "../../utils/apple-tokens.js";
+import { publicUser } from "../auth/service.js";
 import * as messages from "../notification/messages.js";
 import { notifyUsers } from "../notification/service.js";
 import { deleteUserObjects } from "../upload/service.js";
@@ -126,5 +127,31 @@ async function collectImageKeys(userId: string): Promise<string[]> {
  * rather than echoing the token — the apps call it on start to restore a session.
  */
 export async function getCurrentUser(userId: string) {
-  return prisma.user.findUnique({ where: { id: userId }, select: { id: true, email: true, name: true, role: true } });
+  const user = await prisma.user.findUnique({ where: { id: userId }, select: PUBLIC_USER_FIELDS });
+  return user ? publicUser(user) : null;
+}
+
+const PUBLIC_USER_FIELDS = { id: true, email: true, name: true, role: true, ageConfirmedAt: true, aiConsentAt: true } as const;
+
+/** "I'm 18 or older". Idempotent: the first confirmation's date is kept. */
+export async function confirmAge(userId: string) {
+  const existing = await prisma.user.findUnique({ where: { id: userId }, select: PUBLIC_USER_FIELDS });
+  if (!existing) throw new Error("USER_NOT_FOUND");
+  if (existing.ageConfirmedAt) return publicUser(existing);
+  const user = await prisma.user.update({ where: { id: userId }, data: { ageConfirmedAt: new Date() }, select: PUBLIC_USER_FIELDS });
+  getLogger().info({ userId }, "confirmAge: age confirmed");
+  return publicUser(user);
+}
+
+/** Turns AI features on or off: the date is the consent, null withdraws it. */
+export async function setAiConsent(userId: string, granted: boolean) {
+  const existing = await prisma.user.findUnique({ where: { id: userId }, select: { id: true } });
+  if (!existing) throw new Error("USER_NOT_FOUND");
+  const user = await prisma.user.update({
+    where: { id: userId },
+    data: { aiConsentAt: granted ? new Date() : null },
+    select: PUBLIC_USER_FIELDS,
+  });
+  getLogger().info({ userId, granted }, "setAiConsent: AI consent changed");
+  return publicUser(user);
 }
