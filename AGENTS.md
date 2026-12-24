@@ -375,7 +375,8 @@ rows. The client app hides Pay with UPI and the UPI ID on iOS.
 library, early-access signups.
 
 **Landing page:** coachfolio.in, with early-access signup, links to the web
-apps, and privacy, terms and account-deletion pages.
+apps, and privacy, terms and account-deletion pages (18+, AI consent, DPDP
+rights and a grievance contact).
 
 **Backend:** rate limits, redacted request logs, S3 uploads, hourly renewal
 and payment reminders, a Vitest suite on Postgres, a `requireRole` helper,
@@ -405,7 +406,9 @@ a secret: see `docs/store-release.md` and `docs/web-apps-deploy.md`.
 - Create a Sign in with Apple key and set `APPLE_TEAM_ID`, `APPLE_KEY_ID`
   and `APPLE_PRIVATE_KEY` on Render, so account deletion revokes Apple.
 - Deploy the landing page and the two web apps. Have the privacy policy and
-  terms reviewed.
+  terms reviewed, and confirm the operator, location and courts in
+  `landing-page/lib/site.ts`. Make `support@coachfolio.in` receive mail:
+  the legal pages and the account-deletion page send people there.
 - Store listings and reviewer accounts. Create the reviewer accounts with
   `backend/scripts/seed-demo.ts --create-client` (see its header). Google
   Play first needs a closed test with 12 testers for 14 days.
