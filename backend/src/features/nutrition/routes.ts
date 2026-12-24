@@ -26,6 +26,8 @@ function respondToNutritionError(response: Response, request: Request, error: un
   } else if (code === "FORBIDDEN_KEY") {
     getLogger().warn({ url: request.originalUrl }, "nutrition: rejected — photo key is not namespaced to the caller");
     sendError(response, 403);
+  } else if (code === "AI_CONSENT_REQUIRED") {
+    sendError(response, 403);
   } else if (code === "ASSIGNMENT_NOT_FOUND" || code === "MEAL_NOT_FOUND" || code === "CHECK_IN_NOT_FOUND") {
     getLogger().debug({ url: request.originalUrl, reason: code }, "nutrition: rejected — not found");
     sendError(response, 404);

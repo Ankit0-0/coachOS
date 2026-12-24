@@ -16,6 +16,9 @@ export const CONNECTION_MESSAGE =
 
 export const GENERIC_MESSAGE = 'Something went wrong. Please try again.';
 
+/** A 403 from an AI feature: the person hasn't allowed AI (Profile, or the consent sheet). */
+export const AI_CONSENT_MESSAGE = 'Turn on AI features in Profile to use this.';
+
 /** Which kind of request failed, as far as the copy is concerned. */
 export type ApiErrorContext =
   | 'login'
@@ -29,6 +32,7 @@ export type ApiErrorContext =
   | 'editSession'
   | 'deleteSession'
   | 'planImport'
+  | 'mealEstimate'
   /** Any request made while signed in. */
   | 'session';
 
@@ -41,6 +45,7 @@ const CONTEXT_BY_ENDPOINT: Record<string, ApiErrorContext> = {
   'POST /auth/apple': 'appleSignIn',
   'POST /coach/sessions': 'createSession',
   'POST /coach/plan-imports': 'planImport',
+  'POST /client/nutrition/estimate': 'mealEstimate',
 };
 
 /** Endpoints with an id in the path. */
@@ -111,10 +116,15 @@ export function messageForStatus(status: number, context: ApiErrorContext): stri
       if (status === 400) {
         return 'That file couldn’t be read. Use a PDF, a photo, an Excel sheet (.xlsx) or a CSV under 10 MB, or fill the plan in by hand.';
       }
+      if (status === 403) return AI_CONSENT_MESSAGE;
       if (status === 404) return 'Your file didn’t finish uploading. Try it again, or fill the plan in by hand.';
       if (status === 422) return 'We couldn’t find a plan in that file. You can fill it in by hand.';
       if (status === 423) return 'Your account is waiting for approval, so you can’t import plans yet.';
       if (status === 503) return 'Reading files isn’t available right now. You can fill the plan in by hand.';
+      if (status === 401) return 'Your session has expired. Please sign in again.';
+      break;
+    case 'mealEstimate':
+      if (status === 403) return AI_CONSENT_MESSAGE;
       if (status === 401) return 'Your session has expired. Please sign in again.';
       break;
     case 'session':

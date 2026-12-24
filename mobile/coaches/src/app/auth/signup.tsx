@@ -2,9 +2,9 @@ import { useRouter } from 'expo-router';
 import { useState } from 'react';
 import { Pressable, StyleSheet, View } from 'react-native';
 
+import { AgeCheckbox } from '@/components/auth/age-checkbox';
 import { AppleSignInButton } from '@/components/auth/apple-sign-in-button';
 import { GoogleSignInButton } from '@/components/auth/google-sign-in-button';
-import { LegalLinks } from '@/components/legal-links';
 import { ThemedText } from '@/components/themed-text';
 import { ThemedView } from '@/components/themed-view';
 import { Chip } from '@/components/ui/pill';
@@ -25,6 +25,7 @@ export default function SignUpScreen() {
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
   const [confirmPassword, setConfirmPassword] = useState('');
+  const [ageConfirmed, setAgeConfirmed] = useState(false);
   const [isLoading, setIsLoading] = useState(false);
   // Shown inline rather than via Alert, which is a no-op on React Native Web.
   const [formError, setFormError] = useState<string | null>(null);
@@ -45,10 +46,12 @@ export default function SignUpScreen() {
       return;
     }
 
+    if (!ageConfirmed) return;
+
     try {
       setIsLoading(true);
       setFormError(null);
-      await signUp(email.trim().toLowerCase(), password, name.trim());
+      await signUp(email.trim().toLowerCase(), password, name.trim(), true);
       // The root layout watches isSignedIn and redirects to the app tabs.
     } catch (error) {
       setFormError(describeError(error));
@@ -140,7 +143,9 @@ export default function SignUpScreen() {
             </View>
           ) : null}
 
-          <Button label="Create account" onPress={handleSignUp} loading={isLoading} fullWidth />
+          <AgeCheckbox checked={ageConfirmed} onChange={setAgeConfirmed} disabled={isLoading} />
+
+          <Button label="Create account" onPress={handleSignUp} loading={isLoading} disabled={!ageConfirmed} fullWidth />
 
           <View style={styles.dividerRow}>
             <View style={[styles.divider, { backgroundColor: theme.border }]} />
@@ -150,8 +155,6 @@ export default function SignUpScreen() {
 
           <AppleSignInButton />
           <GoogleSignInButton />
-
-          <LegalLinks prefix="By creating an account, you agree to our" />
 
           <View style={styles.prompt}>
             <ThemedText type="small" themeColor="textSecondary">

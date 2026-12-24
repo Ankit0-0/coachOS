@@ -7,6 +7,8 @@ export const registerSchema = z.object({
   password: z.string().min(8),
   name: z.string().trim().min(1).max(100),
   role,
+  /** "I'm 18 or older", ticked on the sign-up screen. Optional so older builds can still register. */
+  ageConfirmed: z.literal(true).optional(),
 });
 
 export const loginSchema = z.object({

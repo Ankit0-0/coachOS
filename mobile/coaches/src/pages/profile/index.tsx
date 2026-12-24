@@ -3,6 +3,7 @@ import { useCallback, useState } from 'react';
 import { ActivityIndicator, Pressable, StyleSheet, View } from 'react-native';
 
 import { AccountSection } from '@/components/profile/account-section';
+import { AiSection } from '@/components/profile/ai-section';
 import { RemindersSection } from '@/components/profile/reminders-section';
 import { ScreenScaffold } from '@/components/screen-scaffold';
 import { ThemedText } from '@/components/themed-text';
@@ -449,6 +450,8 @@ export function ProfileScreen() {
       </Section>
 
       <RemindersSection />
+
+      <AiSection />
 
       <AppearanceSection />
 

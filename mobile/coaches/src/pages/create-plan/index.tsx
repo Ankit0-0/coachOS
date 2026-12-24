@@ -2,6 +2,7 @@ import { useLocalSearchParams, useRouter } from 'expo-router';
 import { useCallback, useEffect, useState } from 'react';
 import { ActivityIndicator, Pressable, StyleSheet, View } from 'react-native';
 
+import { AiConsentSheet } from '@/components/ai-consent-sheet';
 import { CycleLengthPicker } from '@/components/create-plan/CycleLengthPicker';
 import { DayStrip } from '@/components/create-plan/DayStrip';
 import { DietItemPicker } from '@/components/create-plan/DietItemPicker';
@@ -216,12 +217,28 @@ function workOutError(error: unknown): string {
   return 'Couldn’t work out the macros right now. You can still save, or type the numbers in.';
 }
 
+type ImportOutcome = { status: 'ok'; draft: PlanDraft } | { status: 'consent'; message: string } | { status: 'failed'; message: string };
+
+/** Reads the uploaded file; a 403 means AI is off for this coach. */
+async function readDraft(key: string, type: PlanType): Promise<ImportOutcome> {
+  try {
+    return { status: 'ok', draft: await planImportApi.read(key, type) };
+  } catch (error) {
+    // The copy for this route always leaves the manual path open.
+    const message = describeError(error);
+    return error instanceof ApiError && error.status === 403 ? { status: 'consent', message } : { status: 'failed', message };
+  }
+}
+
 export function CreatePlanScreen() {
   const theme = useTheme();
   const isDesktop = useDesktopLayout();
   const router = useRouter();
-  const { user } = useAuth();
+  const { user, refreshUser } = useAuth();
   const params = useLocalSearchParams<{ planId?: string }>();
+  /** Plan import sends the file to the AI provider, so it asks first. */
+  const [askingConsent, setAskingConsent] = useState(false);
+  const aiOn = user ? user.aiConsent : false;
   const planId = typeof params.planId === 'string' && params.planId ? params.planId : null;
 
   const [mode, setMode] = useState<Mode>(planId ? 'view' : 'create');
@@ -503,6 +520,15 @@ export function CreatePlanScreen() {
 
   const importFromFile = async () => {
     if (importStage) return;
+    if (!aiOn) {
+      setAskingConsent(true);
+      return;
+    }
+    await runImport();
+  };
+
+  const runImport = async () => {
+    if (importStage) return;
     const importType = type;
     if (days.some((candidate) => dayHasContent(candidate, importType))) {
       const replace = await confirmDestructive({
@@ -526,16 +552,22 @@ export function CreatePlanScreen() {
     }
 
     setImportStage('reading');
-    try {
-      const draft = await planImportApi.read(upload.key, importType);
-      applyDraft(draft);
-      setImportNotice('Filled in from your file. Check it over — numbers may be wrong.');
-      setImportWarnings(draft.warnings);
-    } catch (error) {
-      // The copy for this route always leaves the manual path open.
-      setImportNotice(describeError(error));
-    }
+    const outcome = await readDraft(upload.key, importType);
     setImportStage(null);
+    if (outcome.status === 'ok') {
+      applyDraft(outcome.draft);
+      setImportNotice('Filled in from your file. Check it over — numbers may be wrong.');
+      setImportWarnings(outcome.draft.warnings);
+      return;
+    }
+    setImportNotice(outcome.message);
+    // Turned off elsewhere: the next try asks again.
+    if (outcome.status === 'consent') void refreshUser();
+  };
+
+  const allowImport = () => {
+    setAskingConsent(false);
+    void runImport();
   };
 
   // ---- saving -------------------------------------------------------------
@@ -1228,6 +1260,11 @@ export function CreatePlanScreen() {
                   <ThemedText type="meta" themeColor="textMuted">
                     From the food table, using the amounts in your text. Check them before you save.
                   </ThemedText>
+                  {aiOn ? null : (
+                    <ThemedText type="meta" themeColor="textMuted">
+                      Turn on AI in Profile to read amounts like ‘1 katori’.
+                    </ThemedText>
+                  )}
                 </View>
               ) : null}
               <InlineNotice message={workOutNotice} onDismiss={() => setWorkOutNotice(null)} />
@@ -1325,6 +1362,7 @@ export function CreatePlanScreen() {
         }}
         onClose={() => setPicking(null)}
       />
+      <AiConsentSheet visible={askingConsent} onAllowed={allowImport} onNotNow={() => setAskingConsent(false)} />
     </ScreenScaffold>
   );
 }

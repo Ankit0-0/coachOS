@@ -1,19 +1,26 @@
 /**
- * Demo data for one client account, safe to run against production.
+ * Demo data for one client account, safe to run against production. It also
+ * makes the App Store and Play reviewer accounts: an approved coach
+ * (review.coach@coachfolio.in) and a client (review.client@coachfolio.in).
  *
  * Run the dry run first — it writes nothing and prints every row it would
- * touch:
+ * touch. The reviewer accounts:
  *
- *   DATABASE_URL="postgres://…?uselibpqcompat=true&sslmode=require" \
- *     pnpm --filter backend exec tsx scripts/seed-demo.ts --dry-run
- *   DATABASE_URL="…" pnpm --filter backend exec tsx scripts/seed-demo.ts
- *   DATABASE_URL="…" pnpm --filter backend exec tsx scripts/seed-demo.ts --remove
+ *   DEMO_COACH_PASSWORD=… DEMO_CLIENT_PASSWORD=… DATABASE_URL=… pnpm --filter backend exec tsx scripts/seed-demo.ts --create-client --dry-run
+ *   DEMO_COACH_PASSWORD=… DEMO_CLIENT_PASSWORD=… DATABASE_URL=… pnpm --filter backend exec tsx scripts/seed-demo.ts --create-client
+ *   DATABASE_URL=… pnpm --filter backend exec tsx scripts/seed-demo.ts --remove --create-client
  *
- * --client=someone@example.com seeds a different account, and
+ * DATABASE_URL for Aiven ends in ?uselibpqcompat=true&sslmode=require.
+ *
+ * --client=someone@example.com seeds a different, existing account, and
  * --coach=their@coach.com hangs the demo plans off a coach they already have
  * instead of creating one (no second coach, no second invite). Set
  * DEMO_COACH_PASSWORD to give the demo coach a password, so the coach side can
  * be signed into; without it the account exists only to own the demo plans.
+ * --create-client creates the client when it doesn't exist yet (role CLIENT,
+ * password from DEMO_CLIENT_PASSWORD, which the flag requires). Both reviewer
+ * accounts are marked 18+ confirmed; AI consent is left off, so a reviewer
+ * sees the consent sheet.
  *
  * Idempotent: every write is an upsert or is skipped when the row is already
  * there, so a second run changes nothing.
@@ -27,8 +34,9 @@
  *     (the numbers come from a fixed seed, so they are reproducible)
  *   - the subscription and invite between the demo coach and this client
  *   - the demo coach itself, only when nothing else of its own is left
- * A row it did not create is never touched. The client user is never created
- * or deleted — that has to be deliberate, and a client who already has an
+ * A row it did not create is never touched. The client user is created or
+ * deleted only with --create-client, and deleted only when it is the default
+ * reviewer address. A client who already has an
  * ACTIVE plan of either type is refused rather than quietly given a second.
  * --replace-active is the one exception: it completes those assignments, prints
  * their ids, and --remove does NOT put them back.
@@ -40,6 +48,7 @@ import { fileURLToPath } from "node:url";
 import type { Prisma } from "@prisma/client";
 
 import { prisma } from "../src/config/prisma.config.js";
+import { deleteAccount } from "../src/features/account/service.js";
 import { hashPassword } from "../src/utils/password.js";
 import { dayItemIds } from "../src/features/plan/content.js";
 import { resolveDayIndex } from "../src/features/plan/schedule.js";
@@ -48,13 +57,17 @@ import { buildObjectKey, deleteObject, isS3Configured, putObject } from "../src/
 import { addDays, dateKeyOf, parseDateKey, type DateKey } from "../src/utils/calendar.js";
 import { MAX_WEIGHT_KG } from "../src/utils/weight.js";
 
+/** The store reviewer accounts. */
+const DEFAULT_CLIENT_EMAIL = "review.client@coachfolio.in";
+const DEFAULT_COACH_EMAIL = "review.coach@coachfolio.in";
 /** The account to seed. --client=someone@example.com targets another one. */
 const CLIENT_EMAIL =
-  process.argv.find((arg) => arg.startsWith("--client="))?.slice("--client=".length) ?? "ankitpundir.work@gmail.com";
+  process.argv.find((arg) => arg.startsWith("--client="))?.slice("--client=".length) ?? DEFAULT_CLIENT_EMAIL;
 /** --coach=… uses a coach the client already has, so no second coach is created. */
 const COACH_EMAIL =
-  process.argv.find((arg) => arg.startsWith("--coach="))?.slice("--coach=".length) ?? "demo.coach@coachos.app";
-const usingOwnCoach = COACH_EMAIL !== "demo.coach@coachos.app";
+  process.argv.find((arg) => arg.startsWith("--coach="))?.slice("--coach=".length) ?? DEFAULT_COACH_EMAIL;
+const usingOwnCoach = COACH_EMAIL !== DEFAULT_COACH_EMAIL;
+const isReviewClient = CLIENT_EMAIL === DEFAULT_CLIENT_EMAIL;
 const DEMO_PREFIX = "[DEMO] ";
 const MARKER = "seeded-demo";
 const HISTORY_DAYS = 30;
@@ -63,6 +76,8 @@ const dryRun = process.argv.includes("--dry-run");
 const removing = process.argv.includes("--remove");
 /** Opt-in: complete a plan the client is already on, so the demo one can take over. */
 const replaceActive = process.argv.includes("--replace-active");
+/** Opt-in: create the client when missing; with --remove, delete the reviewer client. */
+const createClient = process.argv.includes("--create-client");
 
 const assetsDir = path.join(path.dirname(fileURLToPath(import.meta.url)), "demo-assets");
 
@@ -332,17 +347,39 @@ const CLIENT_NOTES = [
 // Seeding
 // ---------------------------------------------------------------------------
 
-async function findClient() {
+async function findClient(): Promise<{ id: string; email: string }> {
   const client = await prisma.user.findUnique({ where: { email: CLIENT_EMAIL } });
-  if (!client) {
+  if (!client && !createClient) {
     throw new Error(
-      `No user with email ${CLIENT_EMAIL}. Creating a user in production should be deliberate — make the account first, then run this again.`,
+      `No user with email ${CLIENT_EMAIL}. Make the account first, or pass --create-client to create it, then run this again.`,
     );
   }
+  if (!client) return createReviewClient();
   if (client.role !== "CLIENT") {
     throw new Error(`${CLIENT_EMAIL} has role ${client.role}, expected CLIENT. Refusing to touch it.`);
   }
+  // Only the reviewer account is marked 18+: a real person confirms for themselves.
+  if (isReviewClient && !client.ageConfirmedAt) {
+    say(`client ${CLIENT_EMAIL}: mark 18+ confirmed`);
+    if (!dryRun) await prisma.user.update({ where: { id: client.id }, data: { ageConfirmedAt: new Date() } });
+  }
   return client;
+}
+
+async function createReviewClient(): Promise<{ id: string; email: string }> {
+  const password = process.env.DEMO_CLIENT_PASSWORD;
+  if (!password) throw new Error("--create-client needs DEMO_CLIENT_PASSWORD, so the reviewer can sign in.");
+  say(`client ${CLIENT_EMAIL}: create (CLIENT, with password, 18+ confirmed)`);
+  if (dryRun) return { id: "dry-run-client", email: CLIENT_EMAIL };
+  return prisma.user.create({
+    data: {
+      email: CLIENT_EMAIL,
+      name: "Review Client",
+      role: "CLIENT",
+      password: await hashPassword(password),
+      ageConfirmedAt: new Date(),
+    },
+  });
 }
 
 async function ensureCoach() {
@@ -363,10 +400,14 @@ async function ensureCoach() {
       }
     }
     const password = process.env.DEMO_COACH_PASSWORD;
-    if (!dryRun && (existing.coachApprovalStatus !== "APPROVED" || (password && !existing.password))) {
+    if (!dryRun && (existing.coachApprovalStatus !== "APPROVED" || !existing.ageConfirmedAt || (password && !existing.password))) {
       await prisma.user.update({
         where: { id: existing.id },
-        data: { coachApprovalStatus: "APPROVED", ...(password && !existing.password ? { password: await hashPassword(password) } : {}) },
+        data: {
+          coachApprovalStatus: "APPROVED",
+          ageConfirmedAt: existing.ageConfirmedAt ?? new Date(),
+          ...(password && !existing.password ? { password: await hashPassword(password) } : {}),
+        },
       });
     }
     return existing;
@@ -381,6 +422,7 @@ async function ensureCoach() {
       name: "Demo Coach",
       role: "COACH",
       coachApprovalStatus: "APPROVED",
+      ageConfirmedAt: new Date(),
       // Only signable-into when DEMO_COACH_PASSWORD is set; otherwise this
       // account just owns the demo plans.
       ...(password ? { password: await hashPassword(password) } : {}),
@@ -688,6 +730,9 @@ async function remove(): Promise<void> {
   say(`weight entries: delete ${ourWeights.length} of ${weights.length} in range`);
   say(`plans: delete ${planIds.length - new Set(others.map((assignment) => assignment.planId)).size} of ${planIds.length}`);
   say(`s3 objects: delete ${keys.length}`);
+  if (createClient) {
+    say(isReviewClient ? `client ${CLIENT_EMAIL}: delete the account` : `client ${CLIENT_EMAIL}: kept (not the reviewer address)`);
+  }
   if (others.length > 0) {
     say(`keeping ${new Set(others.map((a) => a.planId)).size} plan(s): another client is assigned to them`);
   }
@@ -711,6 +756,12 @@ async function remove(): Promise<void> {
       for (const key of keys) await deleteObject(key);
     } else if (keys.length > 0) {
       console.warn(`AWS is not configured — ${keys.length} S3 object(s) left behind. Re-run --remove with credentials to drop them.`);
+    }
+
+    if (createClient && isReviewClient) {
+      // Account deletion, so nothing of the reviewer's is left behind.
+      await deleteAccount(client.id);
+      say(`client ${CLIENT_EMAIL}: deleted`);
     }
 
     // The coach only goes if this script is all it ever had.

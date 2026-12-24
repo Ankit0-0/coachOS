@@ -1,5 +1,5 @@
 import { useState } from 'react';
-import { Linking, Share, StyleSheet, View } from 'react-native';
+import { Linking, Platform, Share, StyleSheet, View } from 'react-native';
 
 import { ThemedText } from '@/components/themed-text';
 import { Button } from '@/components/ui/button';
@@ -11,6 +11,7 @@ import { useTheme } from '@/hooks/use-theme';
 import { clientSubscriptionApi, type ClientSubscription } from '@/lib/api';
 import { longDateLabel } from '@/lib/dates';
 import { formatInr, paymentChip, receiptText, upiPayUrl } from '@/lib/payment';
+import { canShowUpi } from '@/lib/upi';
 import { TextField } from '@coachos/theme';
 
 function firstName(name: string): string {
@@ -49,6 +50,8 @@ export function PaymentCard({
 
   const coach = firstName(subscription.coach.name);
   const upiId = subscription.coach.upiId;
+  // App Store guideline 3.1.3(d): no UPI ID or Pay with UPI on iOS.
+  const showUpi = canShowUpi(Platform.OS, upiId);
   const period = `${dayLabel(subscription.startDate)} – ${dayLabel(subscription.endDate)}`;
 
   const openUpi = async () => {
@@ -109,7 +112,7 @@ export function PaymentCard({
         </View>
 
         {owes ? (
-          upiId ? (
+          showUpi ? (
             <>
               <ThemedText type="small" themeColor="textSecondary">
                 Pay {coach} directly with UPI. The money goes straight to them.

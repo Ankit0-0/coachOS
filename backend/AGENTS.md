@@ -24,7 +24,7 @@ src/
   features/<name>/     routes.ts · schemas.ts · service.ts (+ feature-local helpers)
   utils/               cross-feature helpers: coach-access, coach-approval, calendar, weight,
                        http-error, jwt, password, push, mailer, email, reset-code, google/apple identity,
-                       apple-tokens (Sign in with Apple code exchange and revocation)
+                       apple-tokens (Sign in with Apple code exchange and revocation), ai-consent
   jobs/                subscription-reminders.ts (hourly)
   constants/ types/
 prisma/schema.prisma, prisma/migrations/
@@ -41,7 +41,13 @@ Features: `account`, `admin`, `ai`, `auth`, `call`, `client`,
 `upload`.
 
 `ai` is the model seam: call models only through `getAiProvider()`, never
-`fetch` a provider directly. Every result other than `ok` must fall back
+`fetch` a provider directly. AI consent: only three call sites may call
+`getAiProvider()`, and each checks the user's `aiConsentAt`
+(`utils/ai-consent.ts`) first. `estimateMeal` (client meal photos) and
+`importPlan` (coach plan files) throw `AI_CONSENT_REQUIRED` (403) before
+reading anything; `parseMeals` runs only the regex parse without consent.
+A new AI feature needs the same check, and its own line in the privacy
+policy. Every result other than `ok` must fall back
 to manual entry, and prompts and replies are never logged. Put routes
 that call it behind `createAiRateLimit()`. `nutrition/food-table.ts` is
 the IFCT 2017 lookup (`@ifct2017/compositions`, MIT). Never add the
@@ -145,7 +151,7 @@ or validation detail in the body. It goes to the log.
 |---|---|---|
 | 400 | Body or query failed Zod; input is well formed but invalid | `PERIOD_ENDED`, `INVALID_DATE_RANGE`, `CONTENT_TYPE_MISMATCH`, `INVALID_SESSION_TIME`, `WINDOW_TOO_WIDE` |
 | 401 | No token, bad token, wrong credentials | `INVALID_CREDENTIALS` (unknown email and wrong password alike), `INVALID_GOOGLE_TOKEN`, `INVALID_APPLE_TOKEN` |
-| 403 | Authenticated, but not allowed | wrong role (from `requireRole`), `FORBIDDEN`, `NOT_YOUR_CLIENT`, `FORBIDDEN_KEY`, `ADMIN_ACCOUNT` |
+| 403 | Authenticated, but not allowed | wrong role (from `requireRole`), `FORBIDDEN`, `NOT_YOUR_CLIENT`, `FORBIDDEN_KEY`, `ADMIN_ACCOUNT`, `AI_CONSENT_REQUIRED` |
 | 404 | The resource doesn't exist | `*_NOT_FOUND` |
 | 409 | Conflicts with current state | `INVALID_STATUS`, `PLAN_IN_USE`, `PLAN_LIMIT_REACHED`, `NAME_TAKEN`, `INVITE_ALREADY_EXISTS`, `ASSIGNMENT_NOT_ACTIVE`, `NO_FEE`, `NOTHING_TO_PAY`, `SESSION_OVERLAP`, `SESSION_HAS_HISTORY` |
 | 410 | Existed but can no longer be used | `INVITE_PERIOD_ENDED` |

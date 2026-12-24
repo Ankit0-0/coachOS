@@ -12,6 +12,10 @@ export interface AuthUser {
   email: string;
   name: string;
   role: Role;
+  /** False until they confirm they are 18 or older; the app holds them at that screen. */
+  ageConfirmed: boolean;
+  /** Whether they allowed AI features. */
+  aiConsent: boolean;
 }
 
 export interface AuthPayload {
@@ -104,7 +108,8 @@ export const authApi = {
     });
   },
 
-  signUp(input: { name: string; email: string; password: string }): Promise<AuthPayload> {
+  /** `ageConfirmed` is the sign-up checkbox: "I'm 18 or older". */
+  signUp(input: { name: string; email: string; password: string; ageConfirmed: true }): Promise<AuthPayload> {
     return apiRequest<AuthPayload>('/auth/register', {
       method: 'POST',
       body: { ...input, role: 'COACH' as Role },
@@ -177,6 +182,19 @@ export async function fetchCurrentUser(): Promise<AuthUser> {
   const data = await apiRequest<{ user: AuthUser }>('/me');
   return data.user;
 }
+
+export const meApi = {
+  /** "I'm 18 or older", for accounts made without the sign-up checkbox. */
+  async confirmAge(): Promise<AuthUser> {
+    const data = await apiRequest<{ user: AuthUser }>('/me/age-confirmation', { method: 'POST' });
+    return data.user;
+  },
+
+  async setAiConsent(granted: boolean): Promise<AuthUser> {
+    const data = await apiRequest<{ user: AuthUser }>('/me/ai-consent', { method: 'PUT', body: { granted } });
+    return data.user;
+  },
+};
 
 // ---------------------------------------------------------------------------
 // Coach ↔ client invites

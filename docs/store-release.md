@@ -97,12 +97,13 @@ by someone qualified for the countries you launch in.
 - **Both stores:** privacy policy URL (`/privacy/`), support email, app
   screenshots, description, and **reviewer accounts**: an *approved* coach
   and a client who is that coach's client with a workout and diet plan
-  assigned. To make them: sign up the client in the app, then run
-  `backend/scripts/seed-demo.ts --client=<that email>` with
-  `DEMO_COACH_PASSWORD` set, which creates an approved demo coach with that
-  password and gives the client demo plans and history (see the script's
-  header for the dry run). A pending coach only sees the approval screen,
-  which reviewers reject.
+  assigned. To make them, run
+  `backend/scripts/seed-demo.ts --create-client` with
+  `DEMO_COACH_PASSWORD` and `DEMO_CLIENT_PASSWORD` set (dry run first; see
+  the script's header). It creates `review.coach@coachfolio.in` (approved)
+  and `review.client@coachfolio.in` with demo plans and history, both
+  marked 18+, with AI consent off so the reviewer sees the consent sheet.
+  A pending coach only sees the approval screen, which reviewers reject.
 - **Google Play:** Data safety form (account info, health and fitness,
   photos, app activity, financial info — the coach's UPI ID and each fee's
   paid status, no bank or card data — device IDs for push, crash logs; all encrypted in

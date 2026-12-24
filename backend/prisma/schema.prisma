@@ -59,6 +59,11 @@ model User {
   /// ADMIN, for whom approval is meaningless rather than merely unset.
   coachApprovalStatus CoachApprovalStatus?
 
+  /// When they confirmed they are 18 or older. Null until they do.
+  ageConfirmedAt DateTime?
+  /// When they allowed AI features (meal estimates, plan import). Null is off.
+  aiConsentAt    DateTime?
+
   accounts Account[]
 
   plansCreated        Plan[]           @relation("PlanCreator")

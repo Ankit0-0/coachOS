@@ -19,7 +19,7 @@ vi.mock("../src/features/upload/service.js", async (importOriginal) => {
   };
 });
 
-const { api, cleanupUser, registerPendingCoach, registerUser } = await import("./helpers.js");
+const { api, cleanupUser, grantAiConsent, registerPendingCoach, registerUser } = await import("./helpers.js");
 const { nullAiProvider, setAiProviderForTesting } = await import("../src/features/ai/index.js");
 const { gridToText, parseCsv } = await import("../src/features/plan-import/extract.js");
 type TestUser = Awaited<ReturnType<typeof registerUser>>;
@@ -128,6 +128,7 @@ describe("plan import", () => {
     otherCoach = await registerUser("COACH", "importother");
     pendingCoach = await registerPendingCoach("importpending");
     client = await registerUser("CLIENT", "importclient");
+    await grantAiConsent(coach);
   });
 
   afterEach(() => {
@@ -292,6 +293,27 @@ describe("plan import", () => {
       nextFile = { contentType: "image/png", bytes: Buffer.from("png") };
       expect((await importFile(key("b.png"))).status).toBe(503);
       expect(calls).toHaveLength(0);
+    });
+  });
+
+  describe("AI consent", () => {
+    it("answers 403 without consent, before reading the file or calling the provider, and works once allowed", async () => {
+      const consenting = await registerUser("COACH", "importconsent");
+      try {
+        nextFile = { contentType: "text/csv", bytes: Buffer.from("Day,Exercise\n1,Squat\n") };
+        const calls = stubProvider(WORKOUT_REPLY);
+        const fileKey = `users/${consenting.id}/plan-import/plan.csv`;
+
+        expect((await importFile(fileKey, "WORKOUT", consenting)).status).toBe(403);
+        expect(calls).toHaveLength(0);
+        expect(deleted).toEqual([]);
+
+        await grantAiConsent(consenting);
+        expect((await importFile(fileKey, "WORKOUT", consenting)).status).toBe(200);
+        expect(calls).toHaveLength(1);
+      } finally {
+        await cleanupUser(consenting.id);
+      }
     });
   });
 

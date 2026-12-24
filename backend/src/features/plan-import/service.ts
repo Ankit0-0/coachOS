@@ -1,4 +1,5 @@
 import { getLogger } from "../../config/logger.js";
+import { assertAiConsent } from "../../utils/ai-consent.js";
 import { assertCoachApproved } from "../../utils/coach-approval.js";
 import { getAiProvider } from "../ai/index.js";
 import { deleteObject, getObjectBytes, isOwnedKey } from "../upload/service.js";
@@ -56,6 +57,7 @@ async function readUpload(key: string): Promise<{ contentType: string; bytes: Bu
  */
 export async function importPlan(coachId: string, input: { key: string; type: PlanDraft["type"] }): Promise<PlanDraft> {
   await assertCoachApproved(coachId);
+  await assertAiConsent(coachId);
   if (!isOwnedKey(input.key, coachId) || !input.key.startsWith(`users/${coachId}/plan-import/`)) {
     throw new Error("FORBIDDEN_KEY");
   }
