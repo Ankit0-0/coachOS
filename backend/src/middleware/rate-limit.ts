@@ -70,3 +70,8 @@ export function createAiRateLimit(max = env.aiRateLimitMax): RateLimitRequestHan
 export function createPasswordResetRateLimit(max = env.passwordResetRateLimitMax): RateLimitRequestHandler {
   return createRateLimit("password-reset", 15 * MINUTE_MS, max);
 }
+
+/** Call requests, per user per hour: each one notifies a coach. The open-request cap does the real limiting. */
+export function createCallRequestRateLimit(max = 10): RateLimitRequestHandler {
+  return createRateLimit("call-requests", 60 * MINUTE_MS, max, userOrAddressKey);
+}

@@ -54,7 +54,7 @@ export async function deleteAccount(userId: string) {
     // Everything else cascades from the user row: profiles, weigh-ins,
     // subscriptions, requests, sent invites, coach sessions (with their
     // attendees and exceptions) and session attendance, accounts, reset codes,
-    // push tokens.
+    // push tokens, ratings given and received, call requests, inbox items.
     await tx.user.delete({ where: { id: userId } });
   });
   getLogger().info({ userId, role: user.role }, "deleteAccount: account and its data deleted");

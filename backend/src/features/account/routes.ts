@@ -3,6 +3,8 @@ import { Router, type Request, type Response } from "express";
 import { getLogger } from "../../config/logger.js";
 import { requireAuth } from "../../middleware/auth.js";
 import { sendError } from "../../utils/http-error.js";
+import { listInbox, markInboxRead, unreadInboxCount } from "../notification/inbox.js";
+import { inboxQuerySchema, markInboxReadSchema } from "../notification/schemas.js";
 import { aiConsentSchema } from "./schemas.js";
 import { confirmAge, deleteAccount, getCurrentUser, setAiConsent } from "./service.js";
 
@@ -105,3 +107,58 @@ function respondToMeError(response: Response, request: Request, error: unknown):
     sendError(response, 500);
   }
 }
+
+/** The notification inbox: newest first, a page at a time, with the unread count. */
+meRouter.get("/inbox", requireAuth, async (request: Request, response: Response) => {
+  const userId = request.user?.id;
+  if (!userId) {
+    sendError(response, 401);
+    return;
+  }
+  const parsed = inboxQuerySchema.safeParse(request.query);
+  if (!parsed.success) {
+    getLogger().debug({ issues: parsed.error.flatten() }, "GET /me/inbox: rejected — invalid query");
+    sendError(response, 400);
+    return;
+  }
+  try {
+    const before = parsed.data.before ? new Date(parsed.data.before) : undefined;
+    response.json({ message: "Inbox retrieved successfully.", ...(await listInbox(userId, before)) });
+  } catch (error) {
+    respondToMeError(response, request, error);
+  }
+});
+
+/** For the bell's badge. */
+meRouter.get("/inbox/unread-count", requireAuth, async (request: Request, response: Response) => {
+  const userId = request.user?.id;
+  if (!userId) {
+    sendError(response, 401);
+    return;
+  }
+  try {
+    response.json({ message: "Unread count retrieved successfully.", unreadCount: await unreadInboxCount(userId) });
+  } catch (error) {
+    respondToMeError(response, request, error);
+  }
+});
+
+/** Marks the given items read, or all of them when `ids` is left out. */
+meRouter.post("/inbox/read", requireAuth, async (request: Request, response: Response) => {
+  const userId = request.user?.id;
+  if (!userId) {
+    sendError(response, 401);
+    return;
+  }
+  const parsed = markInboxReadSchema.safeParse(request.body ?? {});
+  if (!parsed.success) {
+    getLogger().debug({ issues: parsed.error.flatten() }, "POST /me/inbox/read: rejected — invalid request body");
+    sendError(response, 400);
+    return;
+  }
+  try {
+    response.json({ message: "Marked as read.", ...(await markInboxRead(userId, parsed.data.ids)) });
+  } catch (error) {
+    respondToMeError(response, request, error);
+  }
+});

@@ -18,6 +18,17 @@ export const upiIdSchema = z
 /** An S3 object key from POST /uploads/presign. Null removes the avatar. */
 const avatarKeySchema = z.string().min(1).max(512).nullable();
 
+export const MAX_CERTIFICATIONS = 10;
+export const MAX_LANGUAGES = 6;
+
+/** Trimmed labels, the first of any case-insensitive repeat kept. */
+function labelList(minLength: number, maxLength: number, maxItems: number) {
+  return z
+    .array(z.string().trim().min(minLength).max(maxLength))
+    .max(maxItems)
+    .transform((labels) => labels.filter((label, index) => labels.findIndex((other) => other.toLowerCase() === label.toLowerCase()) === index));
+}
+
 export const updateCoachProfileSchema = z
   .object({
     name: z.string().min(1).max(100).optional(),
@@ -30,6 +41,11 @@ export const updateCoachProfileSchema = z
     listedInExplore: z.boolean().optional(),
     /** Where clients pay this coach; see upiIdSchema. */
     upiId: upiIdSchema.optional(),
+    /** Self-declared; Explore labels them "as listed by the coach". */
+    certifications: labelList(2, 60, MAX_CERTIFICATIONS).optional(),
+    languages: labelList(2, 30, MAX_LANGUAGES).optional(),
+    /** Whether clients may ask for a free intro call from Explore. */
+    acceptsCallRequests: z.boolean().optional(),
   })
   .refine((value) => Object.keys(value).length > 0, {
     message: "At least one field must be provided",

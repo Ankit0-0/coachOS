@@ -3,6 +3,7 @@ import type { DevicePlatform } from "@prisma/client";
 import { getLogger } from "../../config/logger.js";
 import { prisma } from "../../config/prisma.config.js";
 import { sendPushMessages, type PushMessage } from "../../utils/push.js";
+import { keepInInbox } from "./inbox.js";
 
 /**
  * Stores this device's token for this user. The token is unique: a phone that
@@ -32,14 +33,16 @@ export type Notification = {
 };
 
 /**
- * Sends one notification to every device of each user. Fire-and-forget by
- * design: it never throws, so a caller can `void notifyUsers(...)` after its
- * own work has succeeded without risking that work.
+ * Keeps a copy in each user's inbox, then sends one push to every device of
+ * each user. Fire-and-forget by design: it never throws, so a caller can
+ * `void notifyUsers(...)` after its own work has succeeded without risking
+ * that work.
  */
 export async function notifyUsers(userIds: string[], notification: Notification): Promise<void> {
   try {
     const unique = [...new Set(userIds)];
     if (unique.length === 0) return;
+    await keepInInbox(unique, notification);
     const tokens = await prisma.pushToken.findMany({ where: { userId: { in: unique } }, select: { token: true } });
     const messages: PushMessage[] = tokens.map(({ token }) => ({
       to: token,

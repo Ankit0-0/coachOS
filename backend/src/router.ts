@@ -3,6 +3,7 @@ import { Router } from "express";
 import { accountRouter, meRouter } from "./features/account/routes.js";
 import { adminCoachRouter, adminPlanRouter } from "./features/admin/routes.js";
 import { authRouter } from "./features/auth/routes.js";
+import { clientCallRequestRouter, coachCallRequestRouter } from "./features/call-request/routes.js";
 import {
   clientCoachRequestRouter,
   clientDirectoryRouter,
@@ -22,6 +23,7 @@ import { coachPlanImportRouter } from "./features/plan-import/routes.js";
 import { clientSubscriptionRouter, coachSubscriptionRouter } from "./features/subscription/routes.js";
 import { clientScheduleRouter, coachAssignmentRouter, coachPlanRouter } from "./features/plan/routes.js";
 import { clientProfileRouter, coachProfileRouter } from "./features/profile/routes.js";
+import { clientReviewRouter, coachReviewRouter } from "./features/review/routes.js";
 import { clientSessionRouter, coachSessionRouter, legacyCoachCallRouter } from "./features/session/routes.js";
 import { pushTokenRouter } from "./features/notification/routes.js";
 import { trackingRouter } from "./features/tracking/routes.js";
@@ -50,6 +52,7 @@ router.use("/coach/diet-items", coachDietItemRouter);
 // Two routers share this prefix; Express tries them in order.
 router.use("/coach/clients", coachClientRouter);
 router.use("/coach/clients", coachSubscriptionRouter);
+router.use("/coach/profile/reviews", coachReviewRouter);
 router.use("/coach/profile", coachProfileRouter);
 router.use("/coach/sessions", coachSessionRouter);
 // Legacy: coach builds up to c52e68b book here; served from sessions.
@@ -62,8 +65,11 @@ router.use("/client/sessions", clientSessionRouter);
 router.use("/client/subscription", clientSubscriptionRouter);
 router.use("/client/nutrition", clientNutritionRouter);
 router.use("/client/coaches", clientDirectoryRouter);
+router.use("/client/coaches", clientReviewRouter);
 router.use("/client/coach-requests", clientCoachRequestRouter);
 router.use("/coach/coach-requests", coachCoachRequestRouter);
+router.use("/client/call-requests", clientCallRequestRouter);
+router.use("/coach/call-requests", coachCallRequestRouter);
 
 router.get("/health", (_request, response) => {
   response.json({ message: "Health check successful.", status: "ok" });

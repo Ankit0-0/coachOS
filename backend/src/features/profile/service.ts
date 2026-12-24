@@ -29,6 +29,9 @@ async function serializeCoachProfile(user: User, profile: CoachProfile | null) {
     phone: profile?.phone ?? null,
     listedInExplore: profile?.listedInExplore ?? false,
     upiId: profile?.upiId ?? null,
+    certifications: profile?.certifications ?? [],
+    languages: profile?.languages ?? [],
+    acceptsCallRequests: profile?.acceptsCallRequests ?? true,
   };
 }
 
@@ -55,6 +58,9 @@ export async function updateCoachProfile(
     avatarKey?: string | null | undefined;
     listedInExplore?: boolean | undefined;
     upiId?: string | null | undefined;
+    certifications?: string[] | undefined;
+    languages?: string[] | undefined;
+    acceptsCallRequests?: boolean | undefined;
   },
 ) {
   const { name, ...profileFields } = input;
@@ -83,6 +89,9 @@ export async function updateCoachProfile(
           ...(profileFields.avatarKey !== undefined ? { avatarKey: profileFields.avatarKey } : {}),
           ...(profileFields.listedInExplore !== undefined ? { listedInExplore: profileFields.listedInExplore } : {}),
           ...(profileFields.upiId !== undefined ? { upiId: profileFields.upiId } : {}),
+          ...(profileFields.certifications !== undefined ? { certifications: profileFields.certifications } : {}),
+          ...(profileFields.languages !== undefined ? { languages: profileFields.languages } : {}),
+          ...(profileFields.acceptsCallRequests !== undefined ? { acceptsCallRequests: profileFields.acceptsCallRequests } : {}),
         },
         create: {
           userId: coachId,
@@ -93,6 +102,9 @@ export async function updateCoachProfile(
           avatarKey: profileFields.avatarKey ?? null,
           listedInExplore: profileFields.listedInExplore ?? false,
           upiId: profileFields.upiId ?? null,
+          certifications: profileFields.certifications ?? [],
+          languages: profileFields.languages ?? [],
+          acceptsCallRequests: profileFields.acceptsCallRequests ?? true,
         },
       })
     : await prisma.coachProfile.findUnique({ where: { userId: coachId } });

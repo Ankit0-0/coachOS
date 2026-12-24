@@ -68,3 +68,27 @@ export function zonedTimeToUtc(dateKey: DateKey, minuteOfDay: number, timeZone: 
 
   return new Date(guess - offsetAt(guess - offsetAt(guess)));
 }
+
+/** v1 is India-only; IST has no DST. */
+export const INDIA_TIME_ZONE = "Asia/Kolkata";
+
+/**
+ * The date it is now in `timeZone`. Only for windows the server sets, like
+ * the days a call can be requested; a client's own "today" still comes from
+ * the app.
+ */
+export function todayIn(timeZone: string, now: Date = new Date()): DateKey {
+  const parts = new Intl.DateTimeFormat("en-US", { timeZone, year: "numeric", month: "2-digit", day: "2-digit" })
+    .formatToParts(now)
+    .reduce<Record<string, string>>((acc, part) => ({ ...acc, [part.type]: part.value }), {});
+  return `${parts.year}-${parts.month}-${parts.day}`;
+}
+
+const WEEKDAYS = ["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"];
+const MONTHS = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
+
+/** "Tue 30 Dec", for notification copy. */
+export function shortDayLabel(value: DateKey): string {
+  const date = parseDateKey(value);
+  return `${WEEKDAYS[date.getUTCDay()]} ${date.getUTCDate()} ${MONTHS[date.getUTCMonth()]}`;
+}

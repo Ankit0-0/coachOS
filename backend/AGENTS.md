@@ -24,21 +24,27 @@ src/
   features/<name>/     routes.ts · schemas.ts · service.ts (+ feature-local helpers)
   utils/               cross-feature helpers: coach-access, coach-approval, calendar, weight,
                        http-error, jwt, password, push, mailer, email, reset-code, google/apple identity,
-                       apple-tokens (Sign in with Apple code exchange and revocation), ai-consent
-  jobs/                subscription-reminders.ts (hourly)
+                       apple-tokens (Sign in with Apple code exchange and revocation), ai-consent,
+                       phone (Indian mobile numbers)
+  jobs/                subscription-reminders.ts (hourly; also prunes the inbox)
   constants/ types/
 prisma/schema.prisma, prisma/migrations/
 scripts/               seed.ts, seed-demo.ts, create-admin.ts, library-data.ts, backfill-plan-cycles.ts
 tests/                 *.test.ts + helpers.ts
 ```
 
-Features: `account`, `admin`, `auth`, `client`, `early-access`,
-`explore`, `invite`, `library`, `notification`, `plan`, `profile`,
-`session`, `subscription`, `tracking`, `upload`.
-Features: `account`, `admin`, `ai`, `auth`, `call`, `client`,
+Features: `account`, `admin`, `ai`, `auth`, `call-request`, `client`,
 `early-access`, `explore`, `invite`, `library`, `notification`,
-`nutrition`, `plan`, `plan-import`, `profile`, `subscription`, `tracking`,
-`upload`.
+`nutrition`, `plan`, `plan-import`, `profile`, `review`, `session`,
+`subscription`, `tracking`, `upload`.
+
+`review` holds clients' star ratings of a coach: only a client with an
+`ACCEPTED` or `ENDED` relationship that began 7 or more days ago may rate.
+Explore shows the average (cut to one decimal, never rounded up) and count
+only from 3 ratings; comments go only to the coach. `call-request` is a
+client asking a listed coach for an intro call on one of the next 5 days.
+The client's phone goes only to that coach. Every `notifyUsers` call also
+writes an `InboxItem` per user (`/me/inbox`), pruned after 90 days.
 
 `ai` is the model seam: call models only through `getAiProvider()`, never
 `fetch` a provider directly. AI consent: only three call sites may call
@@ -149,11 +155,11 @@ or validation detail in the body. It goes to the log.
 
 | Status | Use for | Thrown codes that map here |
 |---|---|---|
-| 400 | Body or query failed Zod; input is well formed but invalid | `PERIOD_ENDED`, `INVALID_DATE_RANGE`, `CONTENT_TYPE_MISMATCH`, `INVALID_SESSION_TIME`, `WINDOW_TOO_WIDE` |
+| 400 | Body or query failed Zod; input is well formed but invalid | `PERIOD_ENDED`, `INVALID_DATE_RANGE`, `CONTENT_TYPE_MISMATCH`, `INVALID_SESSION_TIME`, `WINDOW_TOO_WIDE`, `INVALID_CALL_DATE` |
 | 401 | No token, bad token, wrong credentials | `INVALID_CREDENTIALS` (unknown email and wrong password alike), `INVALID_GOOGLE_TOKEN`, `INVALID_APPLE_TOKEN` |
-| 403 | Authenticated, but not allowed | wrong role (from `requireRole`), `FORBIDDEN`, `NOT_YOUR_CLIENT`, `FORBIDDEN_KEY`, `ADMIN_ACCOUNT`, `AI_CONSENT_REQUIRED` |
+| 403 | Authenticated, but not allowed | wrong role (from `requireRole`), `FORBIDDEN`, `NOT_YOUR_CLIENT`, `FORBIDDEN_KEY`, `ADMIN_ACCOUNT`, `AI_CONSENT_REQUIRED`, `REVIEW_NOT_ALLOWED` |
 | 404 | The resource doesn't exist | `*_NOT_FOUND` |
-| 409 | Conflicts with current state | `INVALID_STATUS`, `PLAN_IN_USE`, `PLAN_LIMIT_REACHED`, `NAME_TAKEN`, `INVITE_ALREADY_EXISTS`, `ASSIGNMENT_NOT_ACTIVE`, `NO_FEE`, `NOTHING_TO_PAY`, `SESSION_OVERLAP`, `SESSION_HAS_HISTORY` |
+| 409 | Conflicts with current state | `INVALID_STATUS`, `PLAN_IN_USE`, `PLAN_LIMIT_REACHED`, `NAME_TAKEN`, `INVITE_ALREADY_EXISTS`, `ASSIGNMENT_NOT_ACTIVE`, `NO_FEE`, `NOTHING_TO_PAY`, `SESSION_OVERLAP`, `SESSION_HAS_HISTORY`, and on `POST /client/call-requests` `CALLS_OFF`, `ALREADY_YOUR_COACH`, `CALL_ALREADY_REQUESTED`, `TOO_MANY_CALL_REQUESTS` (one 409: the app checks these first, so a 409 means "reload") |
 | 410 | Existed but can no longer be used | `INVITE_PERIOD_ENDED` |
 | 423 | The coach is not approved yet. Use the `COACH_NOT_APPROVED_STATUS` constant | `COACH_NOT_APPROVED` |
 | 429 | Rate limited (express-rate-limit sends it) | — |
@@ -275,7 +281,10 @@ Fixed rules:
   `DATE_PATTERN` schemas) and do all arithmetic with
   `utils/calendar.ts` (`parseDateKey`, `dateKeyOf`, `addDays`,
   `daysBetween`, `eachDate`), which works in UTC on date keys. The client
-  sends its own local "today". Never compute a client's today from
+  sends its own local "today". The one exception is call requests:
+  their `date` is a `YYYY-MM-DD` string checked against India's today
+  (`todayIn(INDIA_TIME_ZONE)`), because v1 is India-only and the window
+  is the server's rule. Otherwise never compute a client's today from
   `new Date()` on the server, never use local-time `Date` methods, and
   never compare a `@db.Date` with a timestamp.
 - **Plan content** is JSON in `Plan.content`. Its shapes are defined in
@@ -445,9 +454,11 @@ pnpm test                            # vitest run
 - **Jobs**: `jobs/subscription-reminders.ts` runs hourly with
   `setInterval`, in-process, only where `REMINDERS_ENABLED` isn't false. A
   job must be idempotent: mark what it sent (`*ReminderSentAt` columns) so a
-  restart or a second instance never sends twice.
+  restart or a second instance never sends twice. The same hourly run
+  prunes inbox items older than 90 days (`pruneInbox`).
 - **Rate limits** (`middleware/rate-limit.ts`): a per-IP backstop on all of
-  `/v1`, plus tighter limits on sign-in, password reset and early access.
+  `/v1`, plus tighter limits on sign-in, password reset, early access and
+  call requests (per user).
   `trust proxy` is 1 (Render's proxy). Don't change it, or every visitor
   shares one IP. New unauthenticated endpoints need their own limiter.
 - **Pool**: max 5 connections (`DB_POOL_MAX`), against Aiven's limit of 20
@@ -460,7 +471,9 @@ pnpm test                            # vitest run
   `migrate deploy` on boot. Don't prune them.
 - **Push**: Expo push through `utils/push.ts`. Copy lives in
   `features/notification/messages.ts`. Push copy never includes health
-  data, weights or notes, because lock screens show it.
+  data, weights, notes, a client's message or a rating's stars, because
+  lock screens show it. `notifyUsers` stores each notification in the
+  user's inbox first, even with no push token.
 
 ## 13. Before you open the PR
 
