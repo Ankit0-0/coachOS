@@ -21,6 +21,7 @@
 export const REDACTED_PATHS = [
   "email",
   "clientEmail",
+  "phone",
   "password",
   "newPassword",
   "currentPassword",
@@ -53,6 +54,7 @@ export const REDACTED_PATHS = [
   "req.headers.cookie",
   "*.email",
   "*.clientEmail",
+  "*.phone",
   "*.password",
   "*.newPassword",
   "*.passwordHash",

@@ -389,7 +389,11 @@ meals, photo estimate, day totals, coach corrections) that work without a
 model. Plan import (`features/plan-import/`) reads a coach's file into a
 draft and writes nothing. Deleting a plan clients have used archives it,
 so their history stays. Account deletion revokes Sign in with Apple
-(needs `APPLE_TEAM_ID`, `APPLE_KEY_ID`, `APPLE_PRIVATE_KEY`).
+(needs `APPLE_TEAM_ID`, `APPLE_KEY_ID`, `APPLE_PRIVATE_KEY`). Coach
+ratings (from clients coached a week or more; public from 3 ratings),
+intro call requests (`/client/call-requests`, `/coach/call-requests`), coach
+certifications, languages and a free-call switch, and a notification inbox
+(`/me/inbox`) that keeps every push for 90 days.
 
 **CI and marketing:** GitHub Actions for every package. Eight launch posts
 with captions are in `marketing/social-posts/`.

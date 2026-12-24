@@ -12,7 +12,9 @@ import {
   type SubscriptionPeriod,
 } from "../subscription/service.js";
 import { getSignedReadUrl } from "../upload/service.js";
+import { openCallRequestFor } from "../call-request/open.js";
 import * as messages from "../notification/messages.js";
+import { badgesFor, publicRating, ratingSummariesFor, type RatingSummary } from "../review/service.js";
 import { nameOf, notifyInBackground } from "../notification/service.js";
 
 /**
@@ -28,7 +30,7 @@ import { nameOf, notifyInBackground } from "../notification/service.js";
 export type ExploreRelationship = "COACHING" | "INVITED" | "REQUESTED" | "NONE";
 
 /** Coaches a client may browse and request: opted in AND approved by an admin. */
-const LISTED_COACH_WHERE = {
+export const LISTED_COACH_WHERE = {
   role: "COACH",
   coachApprovalStatus: "APPROVED",
   coachProfile: { is: { listedInExplore: true } },
@@ -93,14 +95,17 @@ async function clientCountsFor(coachIds: string[]): Promise<Map<string, ClientCo
  * profile browsable, not your contact details. A client reaches a coach by
  * sending a request.
  *
- * CoachProfile has no headline, city or languages, so there are none to show.
+ * Ratings are an average and a count only: comments are private to the coach.
  */
 async function serializeDirectoryCoach(
   coach: ListedCoach,
   relationship: ExploreRelationship,
   pendingRequestId: string | null,
   counts: ClientCounts,
+  ratings: RatingSummary,
 ) {
+  const certifications = coach.coachProfile?.certifications ?? [];
+  const acceptsCallRequests = coach.coachProfile?.acceptsCallRequests ?? false;
   return {
     id: coach.id,
     name: coach.name,
@@ -108,6 +113,14 @@ async function serializeDirectoryCoach(
     specialties: coach.coachProfile?.specialties ?? [],
     yearsExperience: coach.coachProfile?.yearsExperience ?? null,
     avatarUrl: await getSignedReadUrl(coach.coachProfile?.avatarKey ?? null),
+    /** Null until MIN_PUBLIC_RATINGS real ratings; the app then says "New coach". */
+    rating: publicRating(ratings),
+    reviewCount: ratings.count,
+    /** Self-declared by the coach. */
+    certifications,
+    languages: coach.coachProfile?.languages ?? [],
+    acceptsCallRequests,
+    badges: badgesFor(ratings, { certifications, acceptsCallRequests }),
     /**
      * Raw counts. The app decides how low is too low to show — a new coach's
      * "0 clients" reads worse than saying nothing.
@@ -171,11 +184,15 @@ export async function listDirectory(clientId: string) {
     orderBy: { name: "asc" },
   });
   const coachIds = coaches.map((coach) => coach.id);
-  const [relationships, counts] = await Promise.all([relationshipsFor(client, coachIds), clientCountsFor(coachIds)]);
+  const [relationships, counts, ratings] = await Promise.all([
+    relationshipsFor(client, coachIds),
+    clientCountsFor(coachIds),
+    ratingSummariesFor(coachIds),
+  ]);
   return Promise.all(
     coaches.map((coach) => {
       const status = relationships.get(coach.id)!;
-      return serializeDirectoryCoach(coach, status.relationship, status.pendingRequestId, counts.get(coach.id)!);
+      return serializeDirectoryCoach(coach, status.relationship, status.pendingRequestId, counts.get(coach.id)!, ratings.get(coach.id)!);
     }),
   );
 }
@@ -191,14 +208,18 @@ export async function getDirectoryCoach(clientId: string, coachId: string) {
     getLogger().debug({ clientId, coachId }, "getDirectoryCoach: rejected — coach not listed in Explore");
     throw new Error("COACH_NOT_FOUND");
   }
-  const [relationships, counts, currentCoach] = await Promise.all([
+  const [relationships, counts, ratings, currentCoach, openCallRequest] = await Promise.all([
     relationshipsFor(client, [coach.id]),
     clientCountsFor([coach.id]),
+    ratingSummariesFor([coach.id]),
     findCurrentCoach(clientId),
+    openCallRequestFor(clientId, coach.id),
   ]);
   const status = relationships.get(coach.id)!;
   return {
-    ...(await serializeDirectoryCoach(coach, status.relationship, status.pendingRequestId, counts.get(coach.id)!)),
+    ...(await serializeDirectoryCoach(coach, status.relationship, status.pendingRequestId, counts.get(coach.id)!, ratings.get(coach.id)!)),
+    /** This client's pending or confirmed call with the coach, if one is still ahead. */
+    openCallRequest,
     /**
      * Who this coach would replace if they accept a request, so the app can
      * warn by name before the client sends one. Null when there's no one.

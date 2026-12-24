@@ -95,6 +95,15 @@ model User {
   /// A coach's own library additions. Global (admin) entries have no owner.
   exercises Exercise[]
   dietItems DietItem[]
+
+  /// Star ratings a client gave a coach, and the ones a coach received.
+  reviewsGiven         CoachReview[] @relation("ReviewsGiven")
+  reviewsReceived      CoachReview[] @relation("ReviewsReceived")
+  /// Intro calls a client asked for from Explore, and the ones a coach received.
+  callRequestsSent     CallRequest[] @relation("CallRequestsSent")
+  callRequestsReceived CallRequest[] @relation("CallRequestsReceived")
+  /// Every notification sent to them, kept for the in-app list.
+  inboxItems           InboxItem[]
 }
 
 /// An Expo push token for one install of one app. A device that signs in as
@@ -169,10 +178,10 @@ model Subscription {
   clientId String
   client   User   @relation("ClientSubscriptions", fields: [clientId], references: [id], onDelete: Cascade)
 
-  startDate DateTime           @db.Date
-  endDate   DateTime           @db.Date
-  status    SubscriptionStatus @default(ACTIVE)
-  notes     String?
+  startDate            DateTime           @db.Date
+  endDate              DateTime           @db.Date
+  status               SubscriptionStatus @default(ACTIVE)
+  notes                String?
   /// When the "ends in a few days" push went out, so the daily job sends it once.
   endingReminderSentAt DateTime?
 
@@ -217,18 +226,18 @@ model Account {
 }
 
 model Plan {
-  id          String   @id @default(cuid())
-  type        PlanType
-  title       String
-  description String?
-  content     Json
+  id              String   @id @default(cuid())
+  type            PlanType
+  title           String
+  description     String?
+  content         Json
   /// How many days the plan's `content.days` rotate through, 1-31. A column
   /// rather than part of the Json: it is validated, and it is the one part of a
   /// plan worth querying. Existing single-day plans default to 1.
-  cycleLengthDays Int @default(1)
-  isDefault   Boolean  @default(false)
-  createdAt   DateTime @default(now())
-  updatedAt   DateTime @updatedAt
+  cycleLengthDays Int      @default(1)
+  isDefault       Boolean  @default(false)
+  createdAt       DateTime @default(now())
+  updatedAt       DateTime @updatedAt
 
   createdById String?
   createdBy   User?   @relation("PlanCreator", fields: [createdById], references: [id])
@@ -280,19 +289,25 @@ model CoachProfile {
   userId String @unique
   user   User   @relation(fields: [userId], references: [id], onDelete: Cascade)
 
-  bio             String?
-  specialties     String[]
-  yearsExperience Int?
-  phone           String?
+  bio                 String?
+  specialties         String[]
+  yearsExperience     Int?
+  phone               String?
   /// S3 object key for the avatar; see WeightEntry.photoKey.
-  avatarKey       String?
+  avatarKey           String?
   /// Opt-in: whether clients can find this coach in Explore. Off by default,
   /// so nobody is listed without choosing to be. Only approved coaches are
   /// ever shown, whatever this says.
-  listedInExplore Boolean  @default(false)
+  listedInExplore     Boolean  @default(false)
   /// The coach's UPI ID (name@bank), for clients' "Pay with UPI" button.
   /// Shared only with clients who have an accepted invite, like the phone.
-  upiId           String?
+  upiId               String?
+  /// Self-declared; Explore shows them "as listed by the coach". Up to 10.
+  certifications      String[] @default([])
+  /// Languages they coach in. Up to 6.
+  languages           String[] @default([])
+  /// Whether clients may ask for a free intro call from Explore.
+  acceptsCallRequests Boolean  @default(true)
 }
 
 /// A client asking to be coached, sent from Explore — the reverse direction of
@@ -322,14 +337,14 @@ model ClientProfile {
   userId String @unique
   user   User   @relation(fields: [userId], references: [id], onDelete: Cascade)
 
-  heightCm  Int?
-  weightKg  Float?
-  goals     String?
+  heightCm       Int?
+  weightKg       Float?
+  goals          String?
   /// Digits only with the country code (e.g. 919876543210), as wa.me wants
   /// it. Shared only with a coach who has an accepted invite.
-  phone     String?
+  phone          String?
   /// S3 object key for the avatar; see WeightEntry.photoKey.
-  avatarKey String?
+  avatarKey      String?
   /// Null until the client answers; not the same as non-vegetarian.
   dietPreference DietPreference?
 }
@@ -633,4 +648,74 @@ model SessionException {
   createdAt DateTime @default(now())
 
   @@unique([sessionId, originalDate])
+}
+
+/// A client's star rating of a coach who has coached them. One per pair, edited in
+/// place. The comment is only for the coach: Explore shows the average and count.
+model CoachReview {
+  id String @id @default(cuid())
+
+  coachId  String
+  coach    User   @relation("ReviewsReceived", fields: [coachId], references: [id], onDelete: Cascade)
+  clientId String
+  client   User   @relation("ReviewsGiven", fields: [clientId], references: [id], onDelete: Cascade)
+
+  /// 1 to 5, enforced by a CHECK constraint too.
+  rating    Int
+  comment   String?
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  @@unique([coachId, clientId])
+  @@index([coachId])
+}
+
+enum CallRequestStatus {
+  PENDING
+  CONFIRMED
+  DECLINED
+  DONE
+  /// The client withdrew it.
+  CANCELLED
+}
+
+/// A client asking a coach in Explore for a free intro call on one day.
+model CallRequest {
+  id String @id @default(cuid())
+
+  clientId String
+  client   User   @relation("CallRequestsSent", fields: [clientId], references: [id], onDelete: Cascade)
+  coachId  String
+  coach    User   @relation("CallRequestsReceived", fields: [coachId], references: [id], onDelete: Cascade)
+
+  /// The day asked for, YYYY-MM-DD in India time.
+  date        String
+  message     String
+  /// +91XXXXXXXXXX. Shown only to this coach.
+  phone       String
+  status      CallRequestStatus @default(PENDING)
+  createdAt   DateTime          @default(now())
+  /// When the coach confirmed, declined or marked it done.
+  respondedAt DateTime?
+
+  @@index([coachId, date])
+  @@index([clientId, status])
+}
+
+/// A copy of every notification sent to a user, so a missed push isn't lost.
+/// Pruned after 90 days.
+model InboxItem {
+  id String @id @default(cuid())
+
+  userId String
+  user   User   @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  title     String
+  body      String
+  /// A route in the user's app, as on the push.
+  url       String?
+  createdAt DateTime  @default(now())
+  readAt    DateTime?
+
+  @@index([userId, createdAt])
 }

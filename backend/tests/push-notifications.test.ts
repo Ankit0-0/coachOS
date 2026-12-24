@@ -147,9 +147,16 @@ describe("push notifications", () => {
     it("reminds coach and client once, and again after the end date moves", async () => {
       const coach = await user("COACH", "pn-sub-coach");
       const client = await user("CLIENT", "pn-sub-client");
-      await createAcceptedInvite(coach, client);
       const coachToken = await withToken(coach);
       const clientToken = await withToken(client);
+      await createAcceptedInvite(coach, client);
+      // The invite and its acceptance are announced in the background; let both
+      // land before counting reminders.
+      await vi.waitFor(() => {
+        expect(messagesTo(coachToken)).toHaveLength(1);
+        expect(messagesTo(clientToken)).toHaveLength(1);
+      });
+      sent.mockClear();
 
       const now = new Date();
       const day = (offset: number) => new Date(now.getTime() + offset * 86_400_000).toISOString().slice(0, 10);

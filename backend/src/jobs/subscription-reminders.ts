@@ -1,6 +1,7 @@
 import { getLogger } from "../config/logger.js";
 import { prisma } from "../config/prisma.config.js";
 import * as messages from "../features/notification/messages.js";
+import { pruneInbox } from "../features/notification/inbox.js";
 import { notifyUsers } from "../features/notification/service.js";
 import { formatInr, PAYMENT_GRACE_DAYS } from "../features/subscription/payment.js";
 import { addDays, dateKeyOf, parseDateKey } from "../utils/calendar.js";
@@ -103,7 +104,7 @@ export async function runPaymentReminders(now = new Date()): Promise<number> {
 }
 
 /**
- * Runs the reminder check a minute after start and then hourly. In-process on
+ * Runs the reminder checks, and inbox pruning, a minute after start and then hourly. In-process on
  * purpose: one small web service, no separate worker to pay for. Hourly rather
  * than daily so a restart or a sleeping instance only ever delays a reminder.
  */
@@ -114,6 +115,10 @@ export function startReminderJobs(): () => void {
     });
     runPaymentReminders().catch((error: unknown) => {
       getLogger().error({ err: error }, "paymentReminders: run failed");
+    });
+    // Housekeeping rides along: idempotent, so hourly is as good as daily.
+    pruneInbox().catch((error: unknown) => {
+      getLogger().error({ err: error }, "pruneInbox: run failed");
     });
   };
   const first = setTimeout(run, 60 * 1000);

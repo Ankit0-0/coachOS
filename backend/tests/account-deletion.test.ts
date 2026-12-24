@@ -102,6 +102,29 @@ describe("DELETE /v1/account", () => {
     expect(await prisma.user.findUnique({ where: { id: client.id } })).not.toBeNull();
   });
 
+  it("removes ratings, call requests and inbox items with either side's account", async () => {
+    const coach = await registerUser("COACH", "del-calls-coach");
+    const client = await registerUser("CLIENT", "del-calls-client");
+    const other = await registerUser("CLIENT", "del-calls-other");
+    leftovers.push(coach.id, client.id, other.id);
+    const call = { coachId: coach.id, date: "2026-12-30", message: "Intro call please.", phone: "+919876543210" };
+    await prisma.callRequest.createMany({ data: [{ ...call, clientId: client.id }, { ...call, clientId: other.id }] });
+    await prisma.coachReview.createMany({ data: [{ coachId: coach.id, clientId: client.id, rating: 5 }, { coachId: coach.id, clientId: other.id, rating: 4 }] });
+    await prisma.inboxItem.createMany({ data: [{ userId: client.id, title: "T", body: "B" }, { userId: coach.id, title: "T", body: "B" }] });
+
+    expect((await api.delete("/v1/account").set(auth(client))).status).toBe(200);
+    expect(await prisma.callRequest.count({ where: { clientId: client.id } })).toBe(0);
+    expect(await prisma.coachReview.count({ where: { clientId: client.id } })).toBe(0);
+    expect(await prisma.inboxItem.count({ where: { userId: client.id } })).toBe(0);
+    expect(await prisma.callRequest.count({ where: { coachId: coach.id } })).toBe(1);
+
+    expect((await api.delete("/v1/account").set(auth(coach))).status).toBe(200);
+    expect(await prisma.callRequest.count({ where: { coachId: coach.id } })).toBe(0);
+    expect(await prisma.coachReview.count({ where: { coachId: coach.id } })).toBe(0);
+    expect(await prisma.inboxItem.count({ where: { userId: coach.id } })).toBe(0);
+    expect(await prisma.user.findUnique({ where: { id: other.id } })).not.toBeNull();
+  });
+
   it("stops the deleted user's still-unexpired token from restoring a session", async () => {
     const client = await registerUser("CLIENT", "del-me");
     leftovers.push(client.id);

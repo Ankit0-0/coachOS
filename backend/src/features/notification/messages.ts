@@ -130,3 +130,37 @@ export function coachLeft(coachName: string): Notification {
     url: "/explore-coaches",
   };
 }
+
+/** Coach app: a client rated them for the first time. No stars or comment: lock screens are public. */
+export function coachRated(clientName: string): Notification {
+  return { title: "New rating", body: `${firstName(clientName)} rated you.`, url: "/profile" };
+}
+
+/** Coach app: a client asked for an intro call. Never quotes their message. */
+export function callRequested(clientName: string, dayLabel: string, date: string): Notification {
+  return { title: "Call request", body: `${firstName(clientName)} wants a call on ${dayLabel}.`, url: `/calendar?date=${date}` };
+}
+
+/** Coach app: the client withdrew their call request. */
+export function callRequestCancelled(clientName: string, dayLabel: string, date: string): Notification {
+  return {
+    title: "Call request cancelled",
+    body: `${firstName(clientName)} cancelled their call request for ${dayLabel}.`,
+    url: `/calendar?date=${date}`,
+  };
+}
+
+/** Client app: the coach answered their call request. */
+export function callAnswered(coachName: string, dayLabel: string, coachId: string, confirmed: boolean): Notification {
+  return confirmed
+    ? {
+        title: "Call confirmed",
+        body: `${firstName(coachName)} confirmed your call on ${dayLabel}. Keep your phone handy.`,
+        url: `/coaches/${coachId}`,
+      }
+    : {
+        title: "Call not possible",
+        body: `${firstName(coachName)} can't take a call on ${dayLabel}. Pick another day on their profile.`,
+        url: `/coaches/${coachId}`,
+      };
+}
