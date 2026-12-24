@@ -1,16 +1,18 @@
 import { useFocusEffect, useRouter } from 'expo-router';
 import { useCallback, useState } from 'react';
-import { ActivityIndicator, StyleSheet, View } from 'react-native';
+import { ChoiceChip, SegmentedControl } from '@coachos/theme';
+import { ActivityIndicator, ScrollView, StyleSheet, View } from 'react-native';
 
 import { CoachCard } from '@/components/explore/CoachCard';
 import { ScreenScaffold } from '@/components/screen-scaffold';
 import { ThemedText } from '@/components/themed-text';
 import { Button } from '@/components/ui/button';
 import { Card } from '@/components/ui/card';
-import { Radii, Spacing } from '@/constants/theme';
+import { Radii, ScreenPadding, Spacing } from '@/constants/theme';
 import { useRefresh } from '@/hooks/use-refresh';
 import { useTheme } from '@/hooks/use-theme';
 import { exploreApi, type DirectoryCoach } from '@/lib/api';
+import { ALL_SPECIALTIES, COACH_SORTS, filterBySpecialty, sortCoaches, specialtyOptions, type CoachSort } from '@/lib/explore';
 
 function errorMessage(error: unknown): string {
   return error instanceof Error ? error.message : 'Something went wrong. Please try again.';
@@ -22,6 +24,8 @@ export function ExploreCoachesScreen() {
   const [coaches, setCoaches] = useState<DirectoryCoach[]>([]);
   const [isLoading, setIsLoading] = useState(true);
   const [loadError, setLoadError] = useState<string | null>(null);
+  const [specialty, setSpecialty] = useState(ALL_SPECIALTIES);
+  const [sort, setSort] = useState<CoachSort>('TOP_RATED');
 
   const load = useCallback(async () => {
     try {
@@ -42,12 +46,19 @@ export function ExploreCoachesScreen() {
 
   const { isRefreshing, refresh } = useRefresh(load);
 
+  const specialties = specialtyOptions(coaches);
+  // Options come from the coaches, so a filter never comes up empty; a reload
+  // that drops the last coach with the chosen one falls back to All.
+  const activeSpecialty = specialties.includes(specialty) ? specialty : ALL_SPECIALTIES;
+  const shown = sortCoaches(filterBySpecialty(coaches, activeSpecialty), sort);
+
   return (
     <ScreenScaffold includeBottomTabInset refreshing={isRefreshing} onRefresh={refresh}>
       <View style={styles.header}>
-        <ThemedText type="display">Explore</ThemedText>
+        <ThemedText type="display">Find your coach</ThemedText>
         <ThemedText type="small" themeColor="textSecondary">
-          Coaches who have chosen to be listed. Open a profile to ask one to coach you.
+          Every coach here is reviewed by CoachFolio before they can take clients. Book an intro call, or ask to
+          join.
         </ThemedText>
       </View>
 
@@ -79,7 +90,30 @@ export function ExploreCoachesScreen() {
             </View>
           ) : null}
 
-          {coaches.map((coach) => (
+          {specialties.length > 1 ? (
+            <ScrollView
+              horizontal
+              showsHorizontalScrollIndicator={false}
+              accessibilityRole="radiogroup"
+              accessibilityLabel="Specialty"
+              contentContainerStyle={styles.chips}
+              style={styles.chipScroller}>
+              {specialties.map((option) => (
+                <ChoiceChip
+                  key={option}
+                  label={option}
+                  selected={option === activeSpecialty}
+                  onPress={() => setSpecialty(option)}
+                />
+              ))}
+            </ScrollView>
+          ) : null}
+
+          {coaches.length > 1 ? (
+            <SegmentedControl options={COACH_SORTS} value={sort} onChange={setSort} accessibilityLabel="Sort coaches" />
+          ) : null}
+
+          {shown.map((coach) => (
             <CoachCard
               key={coach.id}
               coach={coach}
@@ -99,6 +133,14 @@ const styles = StyleSheet.create({
   },
   list: {
     gap: Spacing.three,
+  },
+  // Chips run to the screen edge, not the gutter.
+  chipScroller: {
+    marginHorizontal: -ScreenPadding,
+  },
+  chips: {
+    gap: Spacing.two,
+    paddingHorizontal: ScreenPadding,
   },
   stateCard: {
     gap: Spacing.two,

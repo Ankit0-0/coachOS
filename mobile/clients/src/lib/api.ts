@@ -515,12 +515,92 @@ export interface DirectoryCoach {
   relationship: ExploreRelationship;
   /** Set when `relationship` is REQUESTED, so the request can be cancelled. */
   pendingRequestId: string | null;
+  /** Null under 3 real ratings: the app says "New coach" instead. */
+  rating: CoachRating | null;
+  reviewCount: number;
+  /** Self-declared by the coach. */
+  certifications: string[];
+  languages: string[];
+  acceptsCallRequests: boolean;
+  badges: CoachBadge[];
   /**
    * Detail only: the coach this one would replace if they accept a request,
    * so the app can warn before it's sent. Null when there's no one.
    */
   currentCoach?: CurrentCoach | null;
+  /** Detail only: this client's pending or confirmed call with the coach, still ahead. */
+  openCallRequest?: OpenCallRequest | null;
 }
+
+/** Average to one decimal (never rounded up) and how many ratings it's from. */
+export interface CoachRating {
+  average: number;
+  count: number;
+}
+
+export type CoachBadge = 'TOP_RATED' | 'CERTIFIED' | 'NEW_COACH' | 'FREE_CALL';
+
+export type CallRequestStatus = 'PENDING' | 'CONFIRMED' | 'DECLINED' | 'DONE' | 'CANCELLED';
+
+export interface OpenCallRequest {
+  id: string;
+  date: string;
+  status: CallRequestStatus;
+}
+
+export interface ClientCallRequest {
+  id: string;
+  coachId: string;
+  coach: { id: string; name: string };
+  /** YYYY-MM-DD. */
+  date: string;
+  message: string;
+  /** +91XXXXXXXXXX: shown only to this coach. */
+  phone: string;
+  status: CallRequestStatus;
+  createdAt: string;
+  respondedAt: string | null;
+}
+
+export const callRequestApi = {
+  create(input: { coachId: string; date: string; message: string; phone: string; savePhone?: boolean }): Promise<ClientCallRequest> {
+    return apiRequest<{ callRequest: ClientCallRequest }>('/client/call-requests', { method: 'POST', body: input }).then(
+      (data) => data.callRequest,
+    );
+  },
+
+  /** The last 30 days and everything ahead, soonest first. */
+  list(): Promise<ClientCallRequest[]> {
+    return apiRequest<{ callRequests: ClientCallRequest[] }>('/client/call-requests').then((data) => data.callRequests);
+  },
+
+  cancel(id: string): Promise<ClientCallRequest> {
+    return apiRequest<{ callRequest: ClientCallRequest }>(`/client/call-requests/${encodeURIComponent(id)}`, {
+      method: 'DELETE',
+    }).then((data) => data.callRequest);
+  },
+};
+
+export interface OwnReview {
+  rating: number;
+  /** Seen only by the coach. */
+  comment: string | null;
+  createdAt: string;
+  updatedAt: string;
+}
+
+export const reviewApi = {
+  get(coachId: string): Promise<{ review: OwnReview | null; canReview: boolean }> {
+    return apiRequest<{ review: OwnReview | null; canReview: boolean }>(`/client/coaches/${encodeURIComponent(coachId)}/review`);
+  },
+
+  save(coachId: string, input: { rating: number; comment?: string }): Promise<OwnReview> {
+    return apiRequest<{ review: OwnReview }>(`/client/coaches/${encodeURIComponent(coachId)}/review`, {
+      method: 'PUT',
+      body: input,
+    }).then((data) => data.review);
+  },
+};
 
 export interface CoachRequest {
   id: string;
@@ -664,5 +744,45 @@ export const sessionApi = {
     return apiRequest<{ occurrences: SessionOccurrence[] }>(`/client/sessions?${queryString({ from, to })}`).then(
       (data) => data.occurrences,
     );
+  },
+};
+
+// ---------------------------------------------------------------------------
+// Notification inbox
+// ---------------------------------------------------------------------------
+
+export interface InboxItem {
+  id: string;
+  title: string;
+  body: string;
+  /** A route in this app, as on the push. */
+  url: string | null;
+  createdAt: string;
+  readAt: string | null;
+}
+
+export interface InboxPage {
+  items: InboxItem[];
+  hasMore: boolean;
+  unreadCount: number;
+}
+
+export const inboxApi = {
+  /** Newest first; `before` is the last shown item's createdAt. */
+  list(before?: string): Promise<InboxPage> {
+    const query = before ? `?before=${encodeURIComponent(before)}` : '';
+    return apiRequest<InboxPage>(`/me/inbox${query}`);
+  },
+
+  unreadCount(): Promise<number> {
+    return apiRequest<{ unreadCount: number }>('/me/inbox/unread-count').then((data) => data.unreadCount);
+  },
+
+  /** The given items, or all of them. */
+  markRead(ids?: string[]): Promise<{ marked: number; unreadCount: number }> {
+    return apiRequest<{ marked: number; unreadCount: number }>('/me/inbox/read', {
+      method: 'POST',
+      body: ids ? { ids } : {},
+    });
   },
 };

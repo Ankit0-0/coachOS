@@ -135,5 +135,7 @@ export const DesktopBreakpoint = 960;
 export const SidebarWidth = 240;
 /** Web: cap for two-column screens, so rows stay readable on a very wide monitor. */
 export const WideContentWidth = 1120;
+/** A card in a horizontal list, such as Home's suggested coaches: two and a bit fit at 320pt. */
+export const CompactCardWidth = 168;
 // Web: the app-tabs.web bar floats over content (8 + 52 + 8 padding and button, 1 border).
 export const BottomTabInset = Platform.select({ ios: 50, android: 80, web: 69 }) ?? 0;

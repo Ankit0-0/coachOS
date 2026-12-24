@@ -19,6 +19,7 @@ import { useEffect, useMemo } from 'react';
 import { ErrorFallback } from '@/components/error-fallback';
 import { NotificationsBridge } from '@/components/notifications-bridge';
 import { AuthProvider, useAuth } from '@/contexts/auth';
+import { InboxProvider } from '@/lib/inbox';
 import { gateFor, redirectFor } from '@/lib/age-gate';
 
 SplashScreen.preventAutoHideAsync();
@@ -98,7 +99,9 @@ function RootLayout() {
     <AppearanceProvider storageKey="coachos.client.appearance">
       <Sentry.ErrorBoundary fallback={({ resetError }) => <ErrorFallback resetError={resetError} />}>
         <AuthProvider>
-          <RootLayoutNav />
+          <InboxProvider>
+            <RootLayoutNav />
+          </InboxProvider>
         </AuthProvider>
       </Sentry.ErrorBoundary>
     </AppearanceProvider>

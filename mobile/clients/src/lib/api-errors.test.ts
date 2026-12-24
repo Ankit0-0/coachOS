@@ -22,6 +22,10 @@ const CONTEXTS: ApiErrorContext[] = [
   'deleteSession',
   'planImport',
   'mealEstimate',
+  'callRequest',
+  'cancelCallRequest',
+  'answerCallRequest',
+  'review',
   'session',
 ];
 
@@ -87,6 +91,16 @@ describe('messageForStatus', () => {
     expect(contextForRequest('POST', '/client/nutrition/estimate')).toBe('mealEstimate');
     expect(messageForStatus(403, 'mealEstimate')).toBe(AI_CONSENT_MESSAGE);
     expect(messageForStatus(403, 'session')).not.toBe(AI_CONSENT_MESSAGE);
+  });
+
+  it('recognises the call request and rating endpoints', () => {
+    expect(contextForRequest('POST', '/client/call-requests')).toBe('callRequest');
+    expect(contextForRequest('DELETE', '/client/call-requests/abc')).toBe('cancelCallRequest');
+    expect(contextForRequest('PATCH', '/coach/call-requests/abc')).toBe('answerCallRequest');
+    expect(contextForRequest('PUT', '/client/coaches/abc/review')).toBe('review');
+    expect(contextForRequest('GET', '/client/coaches/abc/review')).toBe('session');
+    expect(messageForStatus(403, 'review')).toContain('a week');
+    expect(messageForStatus(423, 'answerCallRequest')).toContain('approv');
   });
 
   it('falls back to the generic line for an unmapped status', () => {

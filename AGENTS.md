@@ -360,8 +360,15 @@ a launch step is done.
 - History calendar, weight log, progress photos.
 - Schedule: the classes and calls the coach booked with them, read-only,
   and the next one on Home.
-- My coach: subscription, Pay with UPI, "I've paid", receipts, WhatsApp.
-- Explore coaches and send a request to join one.
+- My coach: subscription, Pay with UPI, "I've paid", receipts, WhatsApp,
+  and rating the coach after a week of coaching (stars public from 3
+  ratings, the comment only for the coach).
+- Home without a coach: invites, requests and calls in progress, a way into
+  Explore, how it works, and suggested coaches.
+- Explore: ratings or "New coach", badges, certifications (as listed by the
+  coach), languages, a specialty filter and sorting. From a coach's profile,
+  request to join or ask for an intro call on one of the next 5 days.
+- A bell on Home with the unread count, and a notifications screen.
 
 **Both apps:** weight trend over a range or month by month, push
 notifications and local reminders, light and dark themes, account

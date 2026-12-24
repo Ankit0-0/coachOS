@@ -17,6 +17,7 @@ import {
 
 import { useTheme } from '../provider';
 import type { ThemeColor } from '../themes';
+import { CountBadge } from './chips';
 import { HitTarget, Radii, Spacing, Type } from '../tokens';
 import { ThemedText } from './text';
 
@@ -31,6 +32,8 @@ type ButtonProps = Omit<PressableProps, 'style' | 'children'> & {
   loading?: boolean;
   fullWidth?: boolean;
   icon?: SymbolName;
+  /** Where the icon sits: before the label (default), or after it, as for "Explore coaches →". */
+  iconPosition?: 'start' | 'end';
 };
 
 const BUTTON_TEXT: Record<ButtonVariant, ThemeColor> = {
@@ -48,6 +51,7 @@ export function Button({
   fullWidth = false,
   disabled,
   icon,
+  iconPosition = 'start',
   ...rest
 }: ButtonProps) {
   const theme = useTheme();
@@ -86,10 +90,11 @@ export function Button({
         <ActivityIndicator size="small" color={theme[textColor]} />
       ) : (
         <>
-          {icon ? <SymbolView name={icon} size={16} tintColor={theme[textColor]} /> : null}
+          {icon && iconPosition === 'start' ? <SymbolView name={icon} size={16} tintColor={theme[textColor]} /> : null}
           <ThemedText themeColor={textColor} style={size === 'sm' ? Type.smallBold : Type.button}>
             {label}
           </ThemedText>
+          {icon && iconPosition === 'end' ? <SymbolView name={icon} size={16} tintColor={theme[textColor]} /> : null}
         </>
       )}
     </Pressable>
@@ -101,10 +106,15 @@ type IconButtonProps = {
   /** Read out in place of the icon, so say what it does: "Call Marcus Bell". */
   label: string;
   onPress: () => void;
+  /** A count in the top corner, such as unread notifications; nothing at 0. Say it in `label` too. */
+  badge?: number;
 };
 
+/** The bell's badge stops at this, so it stays a small dot: "9+". */
+const ICON_BADGE_MAX = 9;
+
 /** A round, outlined icon-only button. */
-export function IconButton({ icon, label, onPress }: IconButtonProps) {
+export function IconButton({ icon, label, onPress, badge = 0 }: IconButtonProps) {
   const theme = useTheme();
   return (
     <Pressable
@@ -116,6 +126,11 @@ export function IconButton({ icon, label, onPress }: IconButtonProps) {
         { borderColor: theme.border, backgroundColor: pressed ? theme.surfaceInset : theme.surface },
       ]}>
       <SymbolView name={icon} size={18} tintColor={theme.primary} />
+      {badge > 0 ? (
+        <View style={styles.iconBadge} pointerEvents="none" importantForAccessibility="no-hide-descendants">
+          <CountBadge count={badge} max={ICON_BADGE_MAX} />
+        </View>
+      ) : null}
     </Pressable>
   );
 }
@@ -215,6 +230,58 @@ export function SegmentedControl<T extends string>({
         );
       })}
     </View>
+  );
+}
+
+type ChoiceChipProps = {
+  label: string;
+  /** Second line, e.g. "30 Dec" under "Tue". */
+  detail?: string;
+  selected: boolean;
+  onPress: () => void;
+  /** 'radio' when one of a group is picked, 'checkbox' when any number are. */
+  role?: 'radio' | 'checkbox';
+  accessibilityLabel?: string;
+  disabled?: boolean;
+};
+
+/** A pressable chip for filters and quick picks; selected takes the primary fill. */
+export function ChoiceChip({
+  label,
+  detail,
+  selected,
+  onPress,
+  role = 'radio',
+  accessibilityLabel,
+  disabled,
+}: ChoiceChipProps) {
+  const theme = useTheme();
+  return (
+    <Pressable
+      accessibilityRole={role}
+      accessibilityLabel={accessibilityLabel}
+      aria-checked={selected}
+      aria-disabled={!!disabled}
+      disabled={disabled}
+      onPress={onPress}
+      style={({ pressed }) => [
+        styles.choiceChip,
+        {
+          backgroundColor: selected ? theme.primary : theme.chipNeutralBg,
+          borderColor: selected ? theme.primary : theme.border,
+        },
+        pressed && !selected && { backgroundColor: theme.chipBg },
+        disabled && styles.disabled,
+      ]}>
+      <ThemedText type="smallBold" themeColor={selected ? 'onPrimary' : 'chipNeutralText'} numberOfLines={1}>
+        {label}
+      </ThemedText>
+      {detail ? (
+        <ThemedText type="chip" themeColor={selected ? 'onPrimary' : 'chipNeutralText'} numberOfLines={1}>
+          {detail}
+        </ThemedText>
+      ) : null}
+    </Pressable>
   );
 }
 
@@ -472,6 +539,11 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     justifyContent: 'center',
   },
+  iconBadge: {
+    position: 'absolute',
+    top: -Spacing.one,
+    right: -Spacing.one,
+  },
   check: {
     width: 24,
     height: 24,
@@ -496,6 +568,15 @@ const styles = StyleSheet.create({
     minHeight: HitTarget,
     paddingHorizontal: Spacing.two,
     borderRadius: Radii.sm,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  choiceChip: {
+    minHeight: HitTarget,
+    paddingHorizontal: Spacing.three,
+    paddingVertical: Spacing.one,
+    borderRadius: Radii.pill,
+    borderWidth: 1,
     alignItems: 'center',
     justifyContent: 'center',
   },

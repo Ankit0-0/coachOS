@@ -3,6 +3,7 @@ import { useCallback, useState } from 'react';
 import { ActivityIndicator, Alert, StyleSheet, View } from 'react-native';
 
 import { DetailHeader } from '@/components/detail-header';
+import { RateCoachCard } from '@/components/my-coach/RateCoachCard';
 import { PaymentCard } from '@/components/payment-card';
 import { EXPERIENCE_ICON, StatChip } from '@/components/explore/StatChip';
 import { ScreenScaffold } from '@/components/screen-scaffold';
@@ -262,6 +263,9 @@ export function MyCoachScreen() {
               ) : null}
             </Card>
           </Section>
+
+          {/* Only after a week of coaching (the server decides); keyed so a new coach starts blank. */}
+          <RateCoachCard key={coach.id} coach={{ id: coach.id, name: coach.name }} />
 
           {/* Only a period with this coach, and nothing at all without one: an
               open-ended relationship is normal, not a missing value. */}

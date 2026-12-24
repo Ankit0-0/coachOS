@@ -33,6 +33,12 @@ export type ApiErrorContext =
   | 'deleteSession'
   | 'planImport'
   | 'mealEstimate'
+  /** A client asking a coach for an intro call. */
+  | 'callRequest'
+  | 'cancelCallRequest'
+  /** A coach confirming, declining or marking a call done. */
+  | 'answerCallRequest'
+  | 'review'
   /** Any request made while signed in. */
   | 'session';
 
@@ -46,6 +52,7 @@ const CONTEXT_BY_ENDPOINT: Record<string, ApiErrorContext> = {
   'POST /coach/sessions': 'createSession',
   'POST /coach/plan-imports': 'planImport',
   'POST /client/nutrition/estimate': 'mealEstimate',
+  'POST /client/call-requests': 'callRequest',
 };
 
 /** Endpoints with an id in the path. */
@@ -53,6 +60,9 @@ const CONTEXT_BY_PATTERN: [RegExp, ApiErrorContext][] = [
   [/^PATCH \/coach\/sessions\/[^/]+(\/occurrences\/[^/]+)?$/, 'editSession'],
   [/^POST \/coach\/sessions\/[^/]+\/(end|occurrences\/[^/]+\/cancel)$/, 'editSession'],
   [/^DELETE \/coach\/sessions\/[^/]+$/, 'deleteSession'],
+  [/^DELETE \/client\/call-requests\/[^/]+$/, 'cancelCallRequest'],
+  [/^PATCH \/coach\/call-requests\/[^/]+$/, 'answerCallRequest'],
+  [/^PUT \/client\/coaches\/[^/]+\/review$/, 'review'],
 ];
 
 export function contextForRequest(method: string, path: string): ApiErrorContext {
@@ -64,6 +74,8 @@ export function contextForRequest(method: string, path: string): ApiErrorContext
 
 const SESSION_NOT_APPROVED = 'Your account is still awaiting approval. You can schedule sessions once an admin approves it.';
 const SESSION_GONE = 'This session no longer exists. Pull down to refresh your calendar.';
+/** The app checks every 409 case first, so one means something changed meanwhile. */
+const CALL_REQUEST_CHANGED = 'This call request changed in the meantime. Pull down to refresh.';
 
 /** The copy for one status on one kind of request. Every status gets words; none gets its number. */
 export function messageForStatus(status: number, context: ApiErrorContext): string {
@@ -125,6 +137,27 @@ export function messageForStatus(status: number, context: ApiErrorContext): stri
       break;
     case 'mealEstimate':
       if (status === 403) return AI_CONSENT_MESSAGE;
+      if (status === 401) return 'Your session has expired. Please sign in again.';
+      break;
+    case 'callRequest':
+      if (status === 400) return 'Pick one of the next 5 days, write at least 10 characters, and enter a 10-digit mobile number.';
+      if (status === 404) return 'This coach is no longer listed.';
+      if (status === 409) return 'This changed since you opened the profile. Pull down to refresh.';
+      if (status === 429) return 'You’ve sent a lot of call requests. Try again in an hour.';
+      if (status === 401) return 'Your session has expired. Please sign in again.';
+      break;
+    case 'cancelCallRequest':
+      if (status === 404 || status === 409) return CALL_REQUEST_CHANGED;
+      if (status === 401) return 'Your session has expired. Please sign in again.';
+      break;
+    case 'answerCallRequest':
+      if (status === 404 || status === 409) return CALL_REQUEST_CHANGED;
+      if (status === 423) return 'Your account is still awaiting approval. You can answer call requests once an admin approves it.';
+      if (status === 401) return 'Your session has expired. Please sign in again.';
+      break;
+    case 'review':
+      if (status === 400) return 'Pick from 1 to 5 stars, and keep your comment under 500 characters.';
+      if (status === 403) return 'You can rate a coach once they’ve coached you for a week.';
       if (status === 401) return 'Your session has expired. Please sign in again.';
       break;
     case 'session':
