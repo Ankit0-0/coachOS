@@ -114,7 +114,8 @@ one, stop and ask instead of building it.
   coach, client or admin action. End things with a status change. `CheckIn`
   cascades from `PlanAssignment`, and `PlanAssignment` cascades from `Plan`,
   so deleting an assignment, or a plan that has ever been assigned, silently
-  wipes a client's logged history. The one deletion of a person's data is
+  wipes a client's logged history. Deleting a used plan archives it instead
+  (`archivedAt`). The one deletion of a person's data is
   account deletion (`backend/src/features/account/service.ts`), which also
   removes their S3 objects.
 - **One coach per client.** A coach may read or act on a client only while
@@ -381,7 +382,9 @@ and a demo seeder for store reviewer accounts
 (`features/nutrition/food-table.ts`), and the nutrition routes (parse
 meals, photo estimate, day totals, coach corrections) that work without a
 model. Plan import (`features/plan-import/`) reads a coach's file into a
-draft and writes nothing.
+draft and writes nothing. Deleting a plan clients have used archives it,
+so their history stays. Account deletion revokes Sign in with Apple
+(needs `APPLE_TEAM_ID`, `APPLE_KEY_ID`, `APPLE_PRIVATE_KEY`).
 
 **CI and marketing:** GitHub Actions for every package. Eight launch posts
 with captions are in `marketing/social-posts/`.
@@ -395,6 +398,8 @@ a secret: see `docs/store-release.md` and `docs/web-apps-deploy.md`.
   Resend account owner.
 - Set up the Google OAuth clients for the `in.coachfolio.*` IDs, Firebase
   for Android push, and the EAS and Sentry variables.
+- Create a Sign in with Apple key and set `APPLE_TEAM_ID`, `APPLE_KEY_ID`
+  and `APPLE_PRIVATE_KEY` on Render, so account deletion revokes Apple.
 - Deploy the landing page and the two web apps. Have the privacy policy and
   terms reviewed.
 - Store listings and reviewer accounts. Google Play first needs a closed
@@ -405,13 +410,6 @@ a secret: see `docs/store-release.md` and `docs/web-apps-deploy.md`.
 - `/v1/coach/calls` is a legacy shim over coach sessions for builds made
   before recurring sessions (`legacyCoachCallRouter`). Remove it once no
   such build is installed.
-- **Bug, data loss:** `deletePlan` (`backend/src/features/plan/service.ts`)
-  and `deleteDefaultPlan` (`backend/src/features/admin/service.ts`) refuse
-  only when an `ACTIVE` assignment exists. Deleting a plan with only
-  `COMPLETED`, `CANCELLED` or `PAUSED` assignments cascades to those
-  assignments and their check-ins, which wipes clients' history and leaves
-  their photos orphaned in S3. Refuse (409) when any assignment exists, or
-  switch plans to archive instead of delete. Add a test either way.
 - The early-access form sends `audience` (COACH or CLIENT), but the backend
   drops it. It needs a column.
 - Three components still use `accessibilityState`, which React Native Web

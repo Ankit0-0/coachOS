@@ -10,6 +10,7 @@ import { hashPassword, verifyPassword } from "../../utils/password.js";
 import { generateResetCode, hashResetCode } from "../../utils/reset-code.js";
 import { createAccessToken } from "../../utils/jwt.js";
 import { verifyAppleIdentityToken } from "../../utils/apple-identity.js";
+import { appleRevocationConfigured, exchangeAppleCode } from "../../utils/apple-tokens.js";
 import { verifyGoogleIdToken } from "../../utils/google-identity.js";
 
 const RESET_CODE_TTL_MINUTES = 15;
@@ -169,7 +170,12 @@ export async function loginWithGoogle(input: { idToken: string; role?: Registera
   }
 }
 
-export async function loginWithApple(input: { identityToken: string; name?: string; role?: RegisterableRole }) {
+export async function loginWithApple(input: {
+  identityToken: string;
+  name?: string;
+  role?: RegisterableRole;
+  authorizationCode?: string;
+}) {
   if (env.appleBundleIds.length === 0) {
     getLogger().error("loginWithApple: rejected — APPLE_BUNDLE_IDS is not configured on the server");
     throw new Error("APPLE_NOT_CONFIGURED");
@@ -185,8 +191,9 @@ export async function loginWithApple(input: { identityToken: string; name?: stri
     getLogger().warn("loginWithApple: rejected — Apple reported the email as unverified");
     throw new Error("INVALID_APPLE_TOKEN");
   }
+  let signedIn: Awaited<ReturnType<typeof signInWithProvider>>;
   try {
-    return await signInWithProvider({
+    signedIn = await signInWithProvider({
       provider: APPLE_PROVIDER,
       providerAccountId: identity.sub,
       email: identity.email,
@@ -196,6 +203,28 @@ export async function loginWithApple(input: { identityToken: string; name?: stri
   } catch (error) {
     if (error instanceof Error && error.message === "INVALID_PROVIDER_TOKEN") throw new Error("INVALID_APPLE_TOKEN");
     throw error;
+  }
+  if (input.authorizationCode && appleRevocationConfigured()) {
+    await storeAppleRefreshToken(signedIn.user.id, identity.sub, identity.audience, input.authorizationCode);
+  }
+  return signedIn;
+}
+
+/** Keeps what account deletion needs to revoke Apple access. Never fails the sign-in. */
+async function storeAppleRefreshToken(userId: string, providerAccountId: string, clientId: string, code: string) {
+  const refreshToken = await exchangeAppleCode(code, clientId);
+  if (!refreshToken) {
+    getLogger().warn({ userId }, "loginWithApple: code exchange failed — Apple access can't be revoked on deletion");
+    return;
+  }
+  try {
+    await prisma.account.update({
+      where: { provider_providerAccountId: { provider: APPLE_PROVIDER, providerAccountId } },
+      data: { appleRefreshToken: refreshToken, appleClientId: clientId },
+    });
+    getLogger().info({ userId }, "loginWithApple: Apple refresh token stored");
+  } catch (error) {
+    getLogger().warn({ userId, reason: error instanceof Error ? error.name : "unknown" }, "loginWithApple: could not store Apple refresh token");
   }
 }
 

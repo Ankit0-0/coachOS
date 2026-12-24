@@ -21,6 +21,11 @@ function fullNameOf(credential: AppleAuthentication.AppleAuthenticationCredentia
   return parts.length > 0 ? parts.join(' ') : undefined;
 }
 
+/** Lets the server revoke Apple access when the account is deleted. */
+function authorizationCodeOf(credential: AppleAuthentication.AppleAuthenticationCredential): string | undefined {
+  return credential.authorizationCode ?? undefined;
+}
+
 export function AppleSignInButton() {
   const theme = useTheme();
   const { scheme } = useAppearance();
@@ -56,7 +61,7 @@ export function AppleSignInButton() {
           Alert.alert('Apple sign-in failed', 'Apple did not return an identity token. Please try again.');
           return;
         }
-        await signInWithApple(credential.identityToken, fullNameOf(credential));
+        await signInWithApple(credential.identityToken, fullNameOf(credential), authorizationCodeOf(credential));
       } catch (error) {
         // Closing Apple's sheet is not an error.
         if ((error as { code?: string })?.code === 'ERR_REQUEST_CANCELED') return;

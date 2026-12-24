@@ -33,7 +33,8 @@ async function keyFor(kid: string): Promise<KeyObject> {
   return key;
 }
 
-export type AppleIdentity = { sub: string; email?: string; emailVerified: boolean };
+/** `audience` is the bundle ID that signed in, the client_id its code is exchanged with. */
+export type AppleIdentity = { sub: string; audience: string; email?: string; emailVerified: boolean };
 
 /**
  * Verifies a Sign in with Apple identity token: Apple's signature, issuer,
@@ -53,9 +54,11 @@ export async function verifyAppleIdentityToken(identityToken: string): Promise<A
     audience,
   });
   if (typeof payload === "string" || !payload.sub) throw new Error("APPLE_TOKEN_MALFORMED");
+  const tokenAudience = Array.isArray(payload.aud) ? payload.aud[0] : payload.aud;
+  if (!tokenAudience) throw new Error("APPLE_TOKEN_MALFORMED");
 
   const email = typeof payload.email === "string" ? payload.email : undefined;
   // Apple sends email_verified as the string "true" in some tokens and a boolean in others.
   const emailVerified = payload.email_verified === true || payload.email_verified === "true";
-  return { sub: payload.sub, emailVerified, ...(email ? { email } : {}) };
+  return { sub: payload.sub, audience: tokenAudience, emailVerified, ...(email ? { email } : {}) };
 }

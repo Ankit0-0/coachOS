@@ -1,5 +1,7 @@
 import { getLogger } from "../../config/logger.js";
 import { prisma } from "../../config/prisma.config.js";
+import { APPLE_PROVIDER } from "../../constants/auth.js";
+import { revokeAppleToken } from "../../utils/apple-tokens.js";
 import * as messages from "../notification/messages.js";
 import { notifyUsers } from "../notification/service.js";
 import { deleteUserObjects } from "../upload/service.js";
@@ -37,6 +39,8 @@ export async function deleteAccount(userId: string) {
   // Also collected first: once the rows are gone, these keys are only findable by listing the bucket.
   const imageKeys = await collectImageKeys(userId);
 
+  await revokeAppleAccess(userId);
+
   await prisma.$transaction(async (tx) => {
     // PlanAssignment's coach and client relations have no cascade, so they go
     // first (their check-ins cascade with them). Plans the user wrote go too;
@@ -64,6 +68,26 @@ export async function deleteAccount(userId: string) {
   }
 
   if (clientIds.length > 0) void notifyUsers(clientIds, messages.coachLeft(user.name));
+}
+
+/**
+ * App Store rule: deleting an account revokes Sign in with Apple. A failure
+ * never blocks deletion; the error log is the cue to revoke by hand.
+ */
+async function revokeAppleAccess(userId: string) {
+  const accounts = await prisma.account.findMany({
+    where: { userId, provider: APPLE_PROVIDER, appleRefreshToken: { not: null }, appleClientId: { not: null } },
+    select: { appleRefreshToken: true, appleClientId: true },
+  });
+  for (const account of accounts) {
+    if (!account.appleRefreshToken || !account.appleClientId) continue;
+    const outcome = await revokeAppleToken(account.appleRefreshToken, account.appleClientId);
+    if (outcome.ok) {
+      getLogger().info({ userId }, "deleteAccount: Apple access revoked");
+    } else {
+      getLogger().error({ userId, status: outcome.status }, "deleteAccount: Apple revoke failed — revoke by hand");
+    }
+  }
 }
 
 /**

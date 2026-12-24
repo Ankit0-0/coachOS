@@ -201,6 +201,12 @@ model Account {
   user              User     @relation(fields: [userId], references: [id], onDelete: Cascade)
   createdAt         DateTime @default(now())
 
+  /// Apple only: a credential, revoked when the account is deleted. Never
+  /// logged or returned by any route.
+  appleRefreshToken String?
+  /// The bundle ID the refresh token was issued to, needed to revoke it.
+  appleClientId     String?
+
   @@unique([provider, providerAccountId])
   @@index([userId])
 }

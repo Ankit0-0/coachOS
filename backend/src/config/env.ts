@@ -45,6 +45,14 @@ export const env = {
     .split(",")
     .map((id) => id.trim())
     .filter(Boolean),
+  /**
+   * Optional, all three together: Sign in with Apple token revocation, which
+   * the App Store requires on account deletion. APPLE_PRIVATE_KEY is the .p8
+   * key's contents; a literal "\n" is read as a newline. Any missing turns it off.
+   */
+  appleTeamId: process.env.APPLE_TEAM_ID?.trim() || undefined,
+  appleKeyId: process.env.APPLE_KEY_ID?.trim() || undefined,
+  applePrivateKey: process.env.APPLE_PRIVATE_KEY?.replace(/\\n/g, "\n").trim() || undefined,
   port: Number(process.env.PORT ?? 4000),
   nodeEnv: process.env.NODE_ENV ?? "development",
   /**
