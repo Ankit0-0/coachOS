@@ -127,6 +127,14 @@ export function CoachDetail() {
         />
         <Detail label="Specialties" value={coach.specialties.length > 0 ? coach.specialties.join(', ') : null} />
         <Detail label="Clients" value={String(coach.clientCount)} />
+        <Detail
+          label="Certifications (self-declared)"
+          value={coach.certifications && coach.certifications.length > 0 ? coach.certifications.join(', ') : null}
+        />
+        <Detail
+          label="Languages"
+          value={coach.languages && coach.languages.length > 0 ? coach.languages.join(', ') : null}
+        />
         <div style={{ gridColumn: '1 / -1' }}>
           <Detail label="Bio" value={coach.bio} />
         </div>

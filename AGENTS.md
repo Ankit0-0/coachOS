@@ -349,6 +349,12 @@ a launch step is done.
 - Plan import: a new plan can start from a PDF, photo, XLSX or CSV. The
   builder opens filled in for the coach to check; nothing saves until they
   press Save. Needs `AI_PROVIDER`.
+- Intro calls clients ask for from Explore: on Home under Requests and on
+  their day in the Calendar, with Call, Confirm, Decline and Mark done. A
+  push opens the Calendar on that day.
+- Profile: certifications and languages shown on Explore, an intro-call
+  switch, and the ratings clients gave (comments only for the coach).
+- A bell on Home with the unread count, and a notifications screen.
 - Desktop layouts on web.
 
 **Client app**
@@ -378,8 +384,9 @@ confirmation screen for Google, Apple and older accounts. AI features
 without it, and Profile has an AI toggle plus Privacy policy and Terms
 rows. The client app hides Pay with UPI and the UPI ID on iOS.
 
-**Admin website:** coach approval, starter plans, the exercise and diet
-library, early-access signups.
+**Admin website:** coach approval (with the certifications and languages
+a coach lists), starter plans, the exercise and diet library, early-access
+signups.
 
 **Landing page:** coachfolio.in, with early-access signup, links to the web
 apps, and privacy, terms and account-deletion pages (18+, AI consent, DPDP

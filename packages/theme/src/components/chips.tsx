@@ -1,6 +1,6 @@
 import { type ComponentProps } from 'react';
 import { Image } from 'expo-image';
-import { StyleSheet, View } from 'react-native';
+import { Pressable, StyleSheet, View } from 'react-native';
 import { SymbolView } from 'expo-symbols';
 
 import { signedImageSource } from '../image-source';
@@ -29,12 +29,18 @@ export function Chip({
   tone = 'neutral',
   icon,
   singleLine = false,
+  onRemove,
+  removeLabel,
 }: {
   label: string;
   tone?: ChipTone;
   icon?: SymbolName;
   /** One line within the parent's width, ellipsised rather than wrapping. */
   singleLine?: boolean;
+  /** Adds an × that removes the chip, as in an editable list. */
+  onRemove?: () => void;
+  /** Read out for the ×; defaults to "Remove {label}". */
+  removeLabel?: string;
 }) {
   const theme = useTheme();
   const { fill, text } = CHIP_COLORS[tone];
@@ -48,9 +54,20 @@ export function Chip({
         style={singleLine ? styles.chipTextShrink : undefined}>
         {label}
       </ThemedText>
+      {onRemove ? (
+        <Pressable
+          accessibilityRole="button"
+          accessibilityLabel={removeLabel ?? `Remove ${label}`}
+          onPress={onRemove}
+          hitSlop={Spacing.three}>
+          <SymbolView name={REMOVE_ICON} size={12} tintColor={theme[text]} />
+        </Pressable>
+      ) : null}
     </View>
   );
 }
+
+const REMOVE_ICON: SymbolName = { ios: 'xmark', android: 'close', web: 'close' };
 
 type PillTone = 'accent' | 'success' | 'warning' | 'neutral';
 

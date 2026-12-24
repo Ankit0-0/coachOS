@@ -12,6 +12,8 @@ type ScheduleMonthGridProps = {
   month: number;
   /** Sessions on each local date, by YYYY-MM-DD. */
   counts: Record<string, number>;
+  /** Days with an intro call request: a second dot, in the clients' colour. */
+  callDays?: Set<string>;
   today: string;
   selected: string | null;
   onSelect: (dateKey: string) => void;
@@ -31,8 +33,8 @@ const WEEKDAY_NAMES = ['Sunday', 'Monday', 'Tuesday', 'Wednesday', 'Thursday', '
 const DAY_CIRCLE = Spacing.five;
 const DOT = Spacing.one + Spacing.half;
 
-/** A month of days, each with a dot per session; tapping one selects it. */
-export function ScheduleMonthGrid({ year, month, counts, today, selected, onSelect }: ScheduleMonthGridProps) {
+/** A month of days, each with a dot per session and one for calls asked for; tapping one selects it. */
+export function ScheduleMonthGrid({ year, month, counts, callDays, today, selected, onSelect }: ScheduleMonthGridProps) {
   const theme = useTheme();
   const range = monthRange(year, month);
 
@@ -61,9 +63,10 @@ export function ScheduleMonthGrid({ year, month, counts, today, selected, onSele
           const { dots, more } = dayDots(count);
           const isSelected = dateKey === selected;
           const isToday = dateKey === today;
+          const hasCall = callDays ? callDays.has(dateKey) : false;
           const label = `${WEEKDAY_NAMES[date.getDay()]} ${dayNumber} ${range.label}${isToday ? ', today' : ''}: ${
             count === 0 ? 'nothing booked' : `${count} ${count === 1 ? 'session' : 'sessions'}`
-          }`;
+          }${hasCall ? ', call requested' : ''}`;
 
           return (
             <Pressable
@@ -93,6 +96,7 @@ export function ScheduleMonthGrid({ year, month, counts, today, selected, onSele
                     +{more}
                   </ThemedText>
                 ) : null}
+                {hasCall ? <View style={[styles.dot, { backgroundColor: theme.accentClient }]} /> : null}
               </View>
             </Pressable>
           );

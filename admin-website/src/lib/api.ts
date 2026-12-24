@@ -122,6 +122,9 @@ export interface CoachDetail extends CoachSummary {
   bio: string | null;
   specialties: string[];
   yearsExperience: number | null;
+  /** As the coach listed them; optional for an older API. */
+  certifications?: string[];
+  languages?: string[];
   phone: string | null;
   clients: CoachClient[];
 }

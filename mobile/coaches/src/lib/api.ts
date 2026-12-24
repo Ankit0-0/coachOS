@@ -489,6 +489,11 @@ export interface CoachProfile {
   listedInExplore: boolean;
   /** Where clients pay you ("name@bank"); null until you add one. */
   upiId: string | null;
+  /** Self-declared; Explore shows them "as listed by the coach". Optional: older servers leave them out. */
+  certifications?: string[];
+  languages?: string[];
+  /** Whether clients can ask for an intro call from Explore. */
+  acceptsCallRequests?: boolean;
 }
 
 export interface CoachProfileUpdate {
@@ -503,7 +508,33 @@ export interface CoachProfileUpdate {
   listedInExplore?: boolean;
   /** Blank removes it. */
   upiId?: string;
+  certifications?: string[];
+  languages?: string[];
+  acceptsCallRequests?: boolean;
 }
+
+export interface CoachReview {
+  id: string;
+  clientFirstName: string;
+  rating: number;
+  /** Only this coach sees it. */
+  comment: string | null;
+  createdAt: string;
+  updatedAt: string;
+}
+
+export interface CoachReviews {
+  /** Cut to one decimal, never rounded up; null with no ratings. */
+  average: number | null;
+  count: number;
+  reviews: CoachReview[];
+}
+
+export const coachReviewApi = {
+  list(): Promise<CoachReviews> {
+    return apiRequest<CoachReviews>('/coach/profile/reviews');
+  },
+};
 
 export const coachProfileApi = {
   get(): Promise<CoachProfile> {
@@ -1121,5 +1152,79 @@ export const planImportApi = {
     return apiRequest<{ draft: PlanDraft }>('/coach/plan-imports', { method: 'POST', body: { key, type } }).then(
       (data) => data.draft,
     );
+  },
+};
+
+// ---------------------------------------------------------------------------
+// Intro call requests
+// ---------------------------------------------------------------------------
+
+export type CallRequestStatus = 'PENDING' | 'CONFIRMED' | 'DECLINED' | 'DONE' | 'CANCELLED';
+
+export interface CoachCallRequest {
+  id: string;
+  client: { id: string; name: string; avatarUrl: string | null };
+  /** YYYY-MM-DD, the day the client picked. */
+  date: string;
+  message: string;
+  /** +91XXXXXXXXXX: shared with this coach only. */
+  phone: string;
+  status: CallRequestStatus;
+  createdAt: string;
+  respondedAt: string | null;
+}
+
+export const callRequestApi = {
+  /** Requests for days in [from, to] (at most 92 days), cancelled ones left out. */
+  list(from: string, to: string): Promise<CoachCallRequest[]> {
+    const query = `?from=${encodeURIComponent(from)}&to=${encodeURIComponent(to)}`;
+    return apiRequest<{ callRequests: CoachCallRequest[] }>(`/coach/call-requests${query}`).then((data) => data.callRequests);
+  },
+
+  update(id: string, status: 'CONFIRMED' | 'DECLINED' | 'DONE'): Promise<CoachCallRequest> {
+    return apiRequest<{ callRequest: CoachCallRequest }>(`/coach/call-requests/${encodeURIComponent(id)}`, {
+      method: 'PATCH',
+      body: { status },
+    }).then((data) => data.callRequest);
+  },
+};
+
+// ---------------------------------------------------------------------------
+// Notification inbox
+// ---------------------------------------------------------------------------
+
+export interface InboxItem {
+  id: string;
+  title: string;
+  body: string;
+  /** A route in this app, as on the push. */
+  url: string | null;
+  createdAt: string;
+  readAt: string | null;
+}
+
+export interface InboxPage {
+  items: InboxItem[];
+  hasMore: boolean;
+  unreadCount: number;
+}
+
+export const inboxApi = {
+  /** Newest first; `before` is the last shown item's createdAt. */
+  list(before?: string): Promise<InboxPage> {
+    const query = before ? `?before=${encodeURIComponent(before)}` : '';
+    return apiRequest<InboxPage>(`/me/inbox${query}`);
+  },
+
+  unreadCount(): Promise<number> {
+    return apiRequest<{ unreadCount: number }>('/me/inbox/unread-count').then((data) => data.unreadCount);
+  },
+
+  /** The given items, or all of them. */
+  markRead(ids?: string[]): Promise<{ marked: number; unreadCount: number }> {
+    return apiRequest<{ marked: number; unreadCount: number }>('/me/inbox/read', {
+      method: 'POST',
+      body: ids ? { ids } : {},
+    });
   },
 };

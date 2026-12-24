@@ -80,6 +80,9 @@ export async function getCoach(coachId: string) {
     bio: coach.coachProfile?.bio ?? null,
     specialties: coach.coachProfile?.specialties ?? [],
     yearsExperience: coach.coachProfile?.yearsExperience ?? null,
+    // Self-declared: the admin sees what the coach claims before approving.
+    certifications: coach.coachProfile?.certifications ?? [],
+    languages: coach.coachProfile?.languages ?? [],
     phone: coach.coachProfile?.phone ?? null,
     clients: coach.sentInvites.map((invite) => ({
       inviteId: invite.id,
