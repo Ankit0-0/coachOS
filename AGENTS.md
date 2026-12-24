@@ -365,7 +365,11 @@ a launch step is done.
 
 **Both apps:** weight trend over a range or month by month, push
 notifications and local reminders, light and dark themes, account
-deletion, Sentry, web builds.
+deletion, Sentry, web builds. 18+ only: a checkbox on sign-up and an age
+confirmation screen for Google, Apple and older accounts. AI features
+(meal estimates, plan import) ask for consent first, the server refuses
+without it, and Profile has an AI toggle plus Privacy policy and Terms
+rows. The client app hides Pay with UPI and the UPI ID on iOS.
 
 **Admin website:** coach approval, starter plans, the exercise and diet
 library, early-access signups.
@@ -402,8 +406,9 @@ a secret: see `docs/store-release.md` and `docs/web-apps-deploy.md`.
   and `APPLE_PRIVATE_KEY` on Render, so account deletion revokes Apple.
 - Deploy the landing page and the two web apps. Have the privacy policy and
   terms reviewed.
-- Store listings and reviewer accounts. Google Play first needs a closed
-  test with 12 testers for 14 days.
+- Store listings and reviewer accounts. Create the reviewer accounts with
+  `backend/scripts/seed-demo.ts --create-client` (see its header). Google
+  Play first needs a closed test with 12 testers for 14 days.
 - Post the launch series once coachfolio.in and its form are live.
 
 **Code**
