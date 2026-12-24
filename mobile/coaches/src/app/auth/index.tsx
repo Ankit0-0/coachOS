@@ -1,3 +1,4 @@
+import { Callout } from '@coachos/theme';
 import { useRouter } from 'expo-router';
 import { StyleSheet, View } from 'react-native';
 
@@ -7,9 +8,17 @@ import { Button } from '@/components/ui/button';
 import { KeyboardForm } from '@/components/ui/keyboard-form';
 import { Chip } from '@/components/ui/pill';
 import { Spacing } from '@/constants/theme';
+import { useAuth } from '@/contexts/auth';
 
 export default function AuthScreen() {
   const router = useRouter();
+  // Left by the last sign-out, e.g. "only for people 18 and over".
+  const { notice, clearNotice } = useAuth();
+
+  const go = (path: '/auth/signin' | '/auth/signup') => {
+    clearNotice();
+    router.push(path);
+  };
 
   return (
     <ThemedView style={styles.screen}>
@@ -25,8 +34,9 @@ export default function AuthScreen() {
         </View>
 
         <View style={styles.actions}>
-          <Button label="Sign in" onPress={() => router.push('/auth/signin')} fullWidth />
-          <Button label="Create an account" variant="secondary" onPress={() => router.push('/auth/signup')} fullWidth />
+          {notice ? <Callout>{notice}</Callout> : null}
+          <Button label="Sign in" onPress={() => go('/auth/signin')} fullWidth />
+          <Button label="Create an account" variant="secondary" onPress={() => go('/auth/signup')} fullWidth />
         </View>
       </KeyboardForm>
     </ThemedView>

@@ -3,6 +3,7 @@ import { SymbolView } from 'expo-symbols';
 import { useMemo, useState } from 'react';
 import { ActivityIndicator, Image, Pressable, StyleSheet, View } from 'react-native';
 
+import { AiConsentSheet } from '@/components/ai-consent-sheet';
 import { DetailHeader } from '@/components/detail-header';
 import { MacroSummary } from '@/components/diet/macro-summary';
 import { LockedState } from '@/components/locked-state';
@@ -15,12 +16,14 @@ import { Card, InsetPanel } from '@/components/ui/card';
 import { Modal } from '@/components/ui/modal';
 import { Chip } from '@/components/ui/pill';
 import { Radii, Spacing } from '@/constants/theme';
+import { useAuth } from '@/contexts/auth';
 import { useTrackingAssignments } from '@/hooks/use-assignments';
 import { useOnboardingStatus } from '@/hooks/use-onboarding-status';
 import { useTodaySchedule } from '@/hooks/use-schedule';
 import { useRefresh } from '@/hooks/use-refresh';
 import { useTheme } from '@/hooks/use-theme';
-import { nutritionApi, trackingApi, type CheckIn } from '@/lib/api';
+import { hasDeclinedAi, setDeclinedAi } from '@/lib/ai-consent-storage';
+import { ApiError, nutritionApi, trackingApi, type CheckIn, type EstimatedMeal } from '@/lib/api';
 import { withPending } from '@/lib/async-task';
 import { longDateLabel, todayKey } from '@/lib/dates';
 import { confirmDestructive } from '@/lib/confirm';
@@ -60,8 +63,20 @@ function photoUrlsOf(checkIn: CheckIn): Record<string, string> {
   return checkIn.photoUrls ?? {};
 }
 
+type EstimateOutcome = { status: 'ok'; row: EstimatedMeal } | { status: 'consent' } | { status: 'failed' };
+
+/** One estimate request; a 403 there means AI is off for this person. */
+async function requestEstimate(input: { assignmentId: string; date: string; mealItemId: string }): Promise<EstimateOutcome> {
+  try {
+    return { status: 'ok', row: await nutritionApi.estimate(input) };
+  } catch (error) {
+    return error instanceof ApiError && error.status === 403 ? { status: 'consent' } : { status: 'failed' };
+  }
+}
+
 export function DietDetailsScreen() {
   const theme = useTheme();
+  const { user, refreshUser } = useAuth();
   const openViewer = useOpenPhotoViewer();
   const onboarding = useOnboardingStatus();
   const tracking = useTrackingAssignments();
@@ -93,6 +108,8 @@ export function DietDetailsScreen() {
   /** The meal whose "how was this worked out" sheet is open. */
   const [breakdownMealId, setBreakdownMealId] = useState<string | null>(null);
   const [breakdownFailed, setBreakdownFailed] = useState(false);
+  /** The meal waiting on the AI consent sheet. */
+  const [consentMealId, setConsentMealId] = useState<string | null>(null);
 
   /**
    * Today's saved check-in: ticks, photos and the comment, so progress survives restarts.
@@ -157,22 +174,51 @@ export function DietDetailsScreen() {
     );
   };
 
+  /** Shows the consent sheet, unless they said "Not now" on this device before. */
+  const askForConsent = async (mealId: string) => {
+    if (await hasDeclinedAi()) return;
+    setConsentMealId(mealId);
+  };
+
   /**
    * Works the meal out from its photo. An enhancement: when it fails, the
    * planned numbers stay and nothing is shown.
    */
-  const estimateMeal = async (mealId: string) => {
+  const runEstimate = async (mealId: string) => {
     if (!assignmentId) return;
     setEstimatingMealId(mealId);
-    try {
-      const row = await nutritionApi.estimate({ assignmentId, date: todayKey(), mealItemId: mealId });
+    const outcome = await requestEstimate({ assignmentId, date: todayKey(), mealItemId: mealId });
+    setEstimatingMealId(null);
+    if (outcome.status === 'ok') {
+      const row = outcome.row;
       setMealRows((current) => [...current.filter((item) => item.mealItemId !== mealId), row]);
       const breakdown = row.breakdown;
       if (breakdown) setBreakdowns((current) => ({ ...current, [mealId]: breakdown }));
-    } catch {
-      // Planned numbers stay.
+    } else if (outcome.status === 'consent') {
+      // The server has AI off for them: read it again, then ask as usual.
+      const fresh = await refreshUser();
+      if (!fresh || !fresh.aiConsent) await askForConsent(mealId);
     }
-    setEstimatingMealId(null);
+  };
+
+  /** The photo goes to the AI provider only once they have allowed it. */
+  const estimateMeal = async (mealId: string) => {
+    if (user && !user.aiConsent) {
+      await askForConsent(mealId);
+      return;
+    }
+    await runEstimate(mealId);
+  };
+
+  const allowConsent = () => {
+    const mealId = consentMealId;
+    setConsentMealId(null);
+    if (mealId) void runEstimate(mealId);
+  };
+
+  const declineConsent = () => {
+    setConsentMealId(null);
+    void setDeclinedAi(true);
   };
 
   const handlePhotoPick = async (id: string) => {
@@ -480,6 +526,8 @@ export function DietDetailsScreen() {
         />
         <ThemedText type="meta">Your coach sees this when you save the diet log.</ThemedText>
       </Card>
+
+      <AiConsentSheet visible={consentMealId !== null} onAllowed={allowConsent} onNotNow={declineConsent} />
 
       <Modal
         visible={breakdownMealId !== null}

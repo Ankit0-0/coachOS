@@ -2,7 +2,6 @@ import { useState } from 'react';
 import { StyleSheet, View } from 'react-native';
 import { ListRow } from '@coachos/theme';
 
-import { LegalLinks } from '@/components/legal-links';
 import { ThemedText } from '@/components/themed-text';
 import { Button } from '@/components/ui/button';
 import { Card } from '@/components/ui/card';
@@ -10,6 +9,7 @@ import { Radii, Spacing } from '@/constants/theme';
 import { useAuth } from '@/contexts/auth';
 import { useTheme } from '@/hooks/use-theme';
 import { describeError } from '@/lib/api-errors';
+import { openLegalPage, PRIVACY_URL, TERMS_URL } from '@/lib/legal';
 
 type AccountSectionProps = {
   /** What signing out costs, e.g. "You'll need to sign in again to reach your clients." */
@@ -19,7 +19,7 @@ type AccountSectionProps = {
 };
 
 /**
- * The foot of Profile: sign out and delete account, then the legal links.
+ * The foot of Profile: the legal pages (App Store 5.1.1(i)), then sign out and delete account.
  * Each confirms inline (Alert is a no-op on web). Both stores require that
  * an account made in the app can be deleted in the app.
  */
@@ -49,6 +49,10 @@ export function AccountSection({ signOutNote, deleteConsequence }: AccountSectio
 
   return (
     <View style={styles.footer}>
+      <Card padded={false} style={styles.card}>
+        <ListRow label="Privacy policy" onPress={() => openLegalPage(PRIVACY_URL)} divider />
+        <ListRow label="Terms" onPress={() => openLegalPage(TERMS_URL)} />
+      </Card>
       <Card padded={false} style={styles.card}>
         {confirming === 'sign-out' ? (
           <View style={styles.confirm}>
@@ -94,7 +98,6 @@ export function AccountSection({ signOutNote, deleteConsequence }: AccountSectio
           </>
         )}
       </Card>
-      <LegalLinks />
     </View>
   );
 }

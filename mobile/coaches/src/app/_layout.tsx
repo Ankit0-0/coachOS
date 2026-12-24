@@ -20,18 +20,17 @@ import { useEffect, useMemo } from 'react';
 import { ErrorFallback } from '@/components/error-fallback';
 import { NotificationsBridge } from '@/components/notifications-bridge';
 import { AuthProvider, useAuth } from '@/contexts/auth';
+import { gateFor, redirectFor } from '@/lib/age-gate';
 
 SplashScreen.preventAutoHideAsync();
 
 // Web: Google's sign-in popup lands on `/`; hand its result back before the auth redirect moves it.
 WebBrowser.maybeCompleteAuthSession();
 
-function isAuthRoute(pathname: string): boolean {
-  return pathname === '/auth' || pathname.startsWith('/auth/');
-}
-
 function RootLayoutNav() {
-  const { isSignedIn, isLoading } = useAuth();
+  const { user, isLoading } = useAuth();
+  // Signed out, held at the 18+ check, or in the app.
+  const gate = gateFor(user);
   const { scheme, ready: appearanceReady } = useAppearance();
   const theme = useTheme();
   const router = useRouter();
@@ -58,18 +57,14 @@ function RootLayoutNav() {
     }
   }, [isReady]);
 
-  // Keep the user on the right side of the auth wall. This is what advances
-  // the route after sign in/up and after restore, on native and web alike
-  // (on web the URL itself must change, since routing is path-based).
+  // Keep the user on the right side of the auth wall and the age check. This
+  // is what advances the route after sign in/up and after restore, on native
+  // and web alike (on web the URL itself must change, since routing is path-based).
   useEffect(() => {
     if (!isReady) return;
-    const onAuthRoute = isAuthRoute(pathname);
-    if (isSignedIn && onAuthRoute) {
-      router.replace('/');
-    } else if (!isSignedIn && !onAuthRoute) {
-      router.replace('/auth');
-    }
-  }, [isReady, isSignedIn, pathname, router]);
+    const target = redirectFor(gate, pathname);
+    if (target) router.replace(target);
+  }, [isReady, gate, pathname, router]);
 
   if (!isReady) {
     // Splash is still visible — render nothing to avoid a flash of the wrong
@@ -81,10 +76,16 @@ function RootLayoutNav() {
     <ThemeProvider value={navigationTheme}>
       <ThemedStatusBar />
       <NotificationsBridge />
-      {/* Signed in on a desktop browser, the sidebar layout in app-tabs.web takes the full width. */}
-      <PhoneColumn enabled={!(isDesktop && isSignedIn)}>
+      {/* In the app on a desktop browser, the sidebar layout in app-tabs.web takes the full width. */}
+      <PhoneColumn enabled={!(isDesktop && gate === 'app')}>
         <Stack screenOptions={{ headerShown: false }}>
-          {isSignedIn ? <Stack.Screen name="(tabs)" /> : <Stack.Screen name="auth" />}
+          {gate === 'app' ? (
+            <Stack.Screen name="(tabs)" />
+          ) : gate === 'confirm-age' ? (
+            <Stack.Screen name="confirm-age" />
+          ) : (
+            <Stack.Screen name="auth" />
+          )}
           {/* Over the tabs, with the page still showing behind its dark backdrop. */}
           <Stack.Screen name="photo-viewer" options={{ presentation: 'transparentModal', animation: 'fade' }} />
         </Stack>

@@ -97,8 +97,8 @@ src/
   themes, the appearance provider, and the UI primitives in §8. Something
   both apps render goes there, exported from `packages/theme/src/index.ts`.
 - **Same-name files in `src/lib/` of both apps are copies.** These must stay
-  byte-identical: `api-errors.ts`, `async-task.ts`, `call.ts`, `confirm.ts`, `day-detail.ts`,
-  `image-upload.ts`, `macros.ts`, `payment.ts`, `phone.ts`, `photo-viewer.ts`,
+  byte-identical: `age-gate.ts`, `api-errors.ts`, `async-task.ts`, `call.ts`, `confirm.ts`, `day-detail.ts`,
+  `image-upload.ts`, `legal.ts`, `macros.ts`, `payment.ts`, `phone.ts`, `photo-viewer.ts`,
   `plan-units.ts`, `push-notifications.ts` (+ `.web.ts`), `reminders.ts`
   (+ `.web.ts`), `sentry.ts`, `sessions.ts`, `weight-range.ts`,
   `weight-summary.ts`, `whatsapp.ts`, and their `*.test.ts`. A change to
@@ -151,7 +151,17 @@ src/
   change, or every user is signed out.
 - Read the session through `useAuth()` from `src/contexts/auth.tsx`. Sign
   out through its `signOut()`, which also signs out of Google. Don't store
-  user data anywhere else.
+  user data anywhere else. After a `/me` call that returns the user (age
+  confirmation, AI consent), put it in the session with `setUser`.
+- **18+ only.** The root layout holds a signed-in user whose `ageConfirmed`
+  is false at `app/confirm-age.tsx` (`lib/age-gate.ts`). Sign-up sends
+  `ageConfirmed: true` from a required checkbox.
+- **AI consent.** Nothing goes to the AI provider until the person allows
+  it in `components/ai-consent-sheet.tsx` or with Profile's AI toggle
+  (`user.aiConsent`). The server answers 403 without it. A new AI feature
+  asks the same way. Legal URLs live in `src/lib/legal.ts`.
+- **Client app:** iOS never shows a UPI ID or Pay with UPI
+  (`lib/upi.ts`, App Store guideline 3.1.3(d)).
 - Appearance (light or dark) is stored by the theme package. Don't
   add a second theme store.
 

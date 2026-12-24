@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 
 import {
+  AI_CONSENT_MESSAGE,
   CONNECTION_MESSAGE,
   GENERIC_MESSAGE,
   contextForRequest,
@@ -20,6 +21,7 @@ const CONTEXTS: ApiErrorContext[] = [
   'editSession',
   'deleteSession',
   'planImport',
+  'mealEstimate',
   'session',
 ];
 
@@ -78,6 +80,13 @@ describe('messageForStatus', () => {
       expect(messageForStatus(status, context), String(status)).toMatch(/by hand|again/);
     }
     expect(messageForStatus(423, context)).toContain('waiting for approval');
+  });
+
+  it('asks for AI consent when an AI feature answers 403', () => {
+    expect(messageForStatus(403, contextForRequest('POST', '/coach/plan-imports'))).toBe(AI_CONSENT_MESSAGE);
+    expect(contextForRequest('POST', '/client/nutrition/estimate')).toBe('mealEstimate');
+    expect(messageForStatus(403, 'mealEstimate')).toBe(AI_CONSENT_MESSAGE);
+    expect(messageForStatus(403, 'session')).not.toBe(AI_CONSENT_MESSAGE);
   });
 
   it('falls back to the generic line for an unmapped status', () => {

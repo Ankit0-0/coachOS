@@ -19,12 +19,21 @@ export interface AuthContextType {
   isLoading: boolean;
   isSignedIn: boolean;
   signIn: (email: string, password: string) => Promise<void>;
-  signUp: (email: string, password: string, name: string) => Promise<void>;
+  /** `ageConfirmed` is the sign-up checkbox, which the screen requires. */
+  signUp: (email: string, password: string, name: string, ageConfirmed: true) => Promise<void>;
   signInWithGoogle: (idToken: string) => Promise<void>;
   signInWithApple: (identityToken: string, name?: string, authorizationCode?: string) => Promise<void>;
-  signOut: () => Promise<void>;
+  /** A `notice` is shown on the sign-in screen afterwards. */
+  signOut: (notice?: string) => Promise<void>;
   /** Deletes the account and all of its data on the server, then signs out. */
   deleteAccount: () => Promise<void>;
+  /** Puts a user the API just returned (age confirmed, AI consent) into the session. */
+  setUser: (user: AuthUser) => void;
+  /** Reads the user again from the server; null when that fails. */
+  refreshUser: () => Promise<AuthUser | null>;
+  /** Shown once on the sign-in screen after a sign-out that left one. */
+  notice: string | null;
+  clearNotice: () => void;
 }
 
 const AuthContext = createContext<AuthContextType | undefined>(undefined);
@@ -36,6 +45,7 @@ const WRONG_ROLE_MESSAGE = 'That’s a client account. Sign in with a coach acco
 export function AuthProvider({ children }: { children: React.ReactNode }) {
   const [user, setUser] = useState<AuthUser | null>(null);
   const [isLoading, setIsLoading] = useState(true);
+  const [notice, setNotice] = useState<string | null>(null);
 
   // Restore the session on app start: read the stored token and validate it
   // against the backend so a stale/expired token never leaves a "ghost" session.
@@ -100,8 +110,8 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
   );
 
   const signUp = useCallback(
-    async (email: string, password: string, name: string) => {
-      await acceptSession(await authApi.signUp({ name, email, password }));
+    async (email: string, password: string, name: string, ageConfirmed: true) => {
+      await acceptSession(await authApi.signUp({ name, email, password, ageConfirmed }));
     },
     [acceptSession],
   );
@@ -128,11 +138,23 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
     await clearAccessToken();
   }, []);
 
-  const signOut = useCallback(async () => {
-    // First, while the token still works: the backend has to hear which device left.
-    await unregisterPushNotifications();
-    await endSession();
-  }, [endSession]);
+  const signOut = useCallback(
+    async (message?: string) => {
+      // First, while the token still works: the backend has to hear which device left.
+      await unregisterPushNotifications();
+      setNotice(message ?? null);
+      await endSession();
+    },
+    [endSession],
+  );
+
+  const refreshUser = useCallback(async () => {
+    const fresh = await fetchCurrentUser().catch(() => null);
+    if (fresh) setUser(fresh);
+    return fresh;
+  }, []);
+
+  const clearNotice = useCallback(() => setNotice(null), []);
 
   const deleteAccount = useCallback(async () => {
     // Throws on failure, leaving the session as it was so the person can retry.
@@ -152,8 +174,12 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
       signInWithApple,
       signOut,
       deleteAccount,
+      setUser,
+      refreshUser,
+      notice,
+      clearNotice,
     }),
-    [user, isLoading, signIn, signUp, signInWithGoogle, signInWithApple, signOut, deleteAccount],
+    [user, isLoading, signIn, signUp, signInWithGoogle, signInWithApple, signOut, deleteAccount, refreshUser, notice, clearNotice],
   );
 
   return <AuthContext.Provider value={value}>{children}</AuthContext.Provider>;
