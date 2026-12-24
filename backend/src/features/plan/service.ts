@@ -62,10 +62,13 @@ function serializeAssignment(row: PlanAssignment & { plan: Plan }) {
   };
 }
 
-/** A plan the coach may read/assign: their own, or any default plan. Never another coach's plan. */
+/**
+ * A plan the coach may read/assign: their own, or any default plan. Never
+ * another coach's plan, and never an archived one.
+ */
 async function findAccessiblePlan(coachId: string, planId: string): Promise<Plan | null> {
   const plan = await prisma.plan.findUnique({ where: { id: planId } });
-  if (!plan) return null;
+  if (!plan || plan.archivedAt) return null;
   if (plan.isDefault) return plan;
   if (plan.createdById === coachId) return plan;
   return null;
@@ -103,7 +106,7 @@ export async function createPlan(
 
   // Copies made for one client don't count: a coach with many clients would hit the limit at once.
   const count = await prisma.plan.count({
-    where: { createdById: coachId, type: input.type, isDefault: false, customForClientId: null },
+    where: { createdById: coachId, type: input.type, isDefault: false, customForClientId: null, archivedAt: null },
   });
   if (count >= PLAN_LIMIT_PER_TYPE) {
     getLogger().debug({ coachId, type: input.type, count, limit: PLAN_LIMIT_PER_TYPE }, "createPlan: rejected — plan limit reached");
@@ -128,10 +131,10 @@ export async function listCoachPlans(coachId: string, type: PlanType) {
   const [own, defaults] = await Promise.all([
     // A copy made for one client is that client's, so it stays out of the library.
     prisma.plan.findMany({
-      where: { createdById: coachId, type, isDefault: false, customForClientId: null },
+      where: { createdById: coachId, type, isDefault: false, customForClientId: null, archivedAt: null },
       orderBy: { createdAt: "desc" },
     }),
-    prisma.plan.findMany({ where: { isDefault: true, type }, orderBy: { createdAt: "desc" } }),
+    prisma.plan.findMany({ where: { isDefault: true, type, archivedAt: null }, orderBy: { createdAt: "desc" } }),
   ]);
   const active = await countActiveAssignments(own.map((plan) => plan.id));
   return {
@@ -164,7 +167,7 @@ export async function updatePlan(
   },
 ) {
   const plan = await prisma.plan.findUnique({ where: { id: planId } });
-  if (!plan) {
+  if (!plan || plan.archivedAt) {
     getLogger().debug({ coachId, planId }, "updatePlan: rejected — plan not found");
     throw new Error("PLAN_NOT_FOUND");
   }
@@ -202,7 +205,7 @@ export async function updatePlan(
 
 export async function deletePlan(coachId: string, planId: string) {
   const plan = await prisma.plan.findUnique({ where: { id: planId } });
-  if (!plan) {
+  if (!plan || plan.archivedAt) {
     getLogger().debug({ coachId, planId }, "deletePlan: rejected — plan not found");
     throw new Error("PLAN_NOT_FOUND");
   }
@@ -223,8 +226,26 @@ export async function deletePlan(coachId: string, planId: string) {
     throw new Error("PLAN_IN_USE");
   }
 
+  if (await removeOrArchivePlan(planId) === "archived") {
+    getLogger().info({ coachId, planId }, "deletePlan: plan archived, history kept");
+  } else {
+    getLogger().info({ coachId, planId }, "deletePlan: plan deleted");
+  }
+}
+
+/**
+ * Deletes a plan no client has ever been on. One with any assignment is
+ * archived instead: deleting it would cascade to those assignments and wipe
+ * their check-ins. The caller has already refused an ACTIVE one.
+ */
+export async function removeOrArchivePlan(planId: string): Promise<"archived" | "deleted"> {
+  const used = await prisma.planAssignment.findFirst({ where: { planId }, select: { id: true } });
+  if (used) {
+    await prisma.plan.update({ where: { id: planId }, data: { archivedAt: new Date() } });
+    return "archived";
+  }
   await prisma.plan.delete({ where: { id: planId } });
-  getLogger().info({ coachId, planId }, "deletePlan: plan deleted");
+  return "deleted";
 }
 
 export async function createAssignment(

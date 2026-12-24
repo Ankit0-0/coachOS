@@ -21,7 +21,7 @@ export interface AuthContextType {
   signIn: (email: string, password: string) => Promise<void>;
   signUp: (email: string, password: string, name: string) => Promise<void>;
   signInWithGoogle: (idToken: string) => Promise<void>;
-  signInWithApple: (identityToken: string, name?: string) => Promise<void>;
+  signInWithApple: (identityToken: string, name?: string, authorizationCode?: string) => Promise<void>;
   signOut: () => Promise<void>;
   /** Deletes the account and all of its data on the server, then signs out. */
   deleteAccount: () => Promise<void>;
@@ -114,8 +114,8 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
   );
 
   const signInWithApple = useCallback(
-    async (identityToken: string, name?: string) => {
-      await acceptSession(await authApi.signInWithApple(identityToken, name));
+    async (identityToken: string, name?: string, authorizationCode?: string) => {
+      await acceptSession(await authApi.signInWithApple(identityToken, name, authorizationCode));
     },
     [acceptSession],
   );

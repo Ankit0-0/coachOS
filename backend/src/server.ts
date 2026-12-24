@@ -94,6 +94,9 @@ function warnAboutProductionConfig(): void {
   }
   if (env.googleClientAudiences.length === 0) logger.error("GOOGLE_CLIENT_ID is not set: Google sign-in answers 503");
   if (env.appleBundleIds.length === 0) logger.error("APPLE_BUNDLE_IDS is not set: Sign in with Apple answers 503");
+  if (!env.appleTeamId || !env.appleKeyId || !env.applePrivateKey) {
+    logger.warn("Apple token revocation is off: APPLE_TEAM_ID, APPLE_KEY_ID or APPLE_PRIVATE_KEY is not set");
+  }
   if (!env.sentryDsn) logger.warn("SENTRY_DSN is not set: server errors are not reported");
   if (env.aiProvider !== "none" && (!env.aiProviderApiKey || !env.aiTextModel || !env.aiVisionModel)) {
     logger.warn(

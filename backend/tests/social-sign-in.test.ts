@@ -15,6 +15,7 @@ const apple = vi.mocked(verifyAppleIdentityToken);
 
 const userIds: string[] = [];
 let counter = 0;
+const audience = "in.coachfolio.client";
 
 function identity(prefix: string) {
   counter += 1;
@@ -94,7 +95,7 @@ describe("sign in with Google and Apple", () => {
   describe("POST /v1/auth/apple", () => {
     it("creates the user on first sign-in with the name the app passes, then finds them by Apple's id without an email", async () => {
       const who = identity("a-client");
-      apple.mockResolvedValueOnce({ ...who, emailVerified: true });
+      apple.mockResolvedValueOnce({ ...who, audience, emailVerified: true });
 
       const first = await api.post("/v1/auth/apple").send({ identityToken: "token", name: "Ana Apple" });
       expect(first.status).toBe(200);
@@ -102,14 +103,14 @@ describe("sign in with Google and Apple", () => {
       expect(first.body.user).toMatchObject({ email: who.email, name: "Ana Apple", role: "CLIENT" });
 
       // Apple leaves the email out of every token after the first.
-      apple.mockResolvedValueOnce({ sub: who.sub, emailVerified: false });
+      apple.mockResolvedValueOnce({ sub: who.sub, audience, emailVerified: false });
       const again = await api.post("/v1/auth/apple").send({ identityToken: "token" });
       expect(again.status).toBe(200);
       expect(again.body.user.id).toBe(first.body.user.id);
     });
 
     it("creates a coach as PENDING", async () => {
-      apple.mockResolvedValue({ ...identity("a-coach"), emailVerified: true });
+      apple.mockResolvedValue({ ...identity("a-coach"), audience, emailVerified: true });
       const res = await api.post("/v1/auth/apple").send({ identityToken: "token", role: "COACH" });
       expect(res.status).toBe(200);
       remember(res.body);
@@ -117,7 +118,7 @@ describe("sign in with Google and Apple", () => {
     });
 
     it("refuses a first sign-in that carries no email, and a token Apple's check rejects", async () => {
-      apple.mockResolvedValueOnce({ sub: `a-unknown-${Date.now()}`, emailVerified: false });
+      apple.mockResolvedValueOnce({ sub: `a-unknown-${Date.now()}`, audience, emailVerified: false });
       expect((await api.post("/v1/auth/apple").send({ identityToken: "token" })).status).toBe(401);
 
       apple.mockRejectedValueOnce(new Error("jwt audience invalid"));

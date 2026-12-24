@@ -23,7 +23,8 @@ src/
   middleware/          auth.ts (requireAuth), role.ts (requireRole), rate-limit.ts
   features/<name>/     routes.ts · schemas.ts · service.ts (+ feature-local helpers)
   utils/               cross-feature helpers: coach-access, coach-approval, calendar, weight,
-                       http-error, jwt, password, push, mailer, email, reset-code, google/apple identity
+                       http-error, jwt, password, push, mailer, email, reset-code, google/apple identity,
+                       apple-tokens (Sign in with Apple code exchange and revocation)
   jobs/                subscription-reminders.ts (hourly)
   constants/ types/
 prisma/schema.prisma, prisma/migrations/
@@ -223,6 +224,12 @@ Fixed rules:
   `GOOGLE_CLIENT_ID` (a comma-separated list of audiences) and
   `APPLE_BUNDLE_IDS`. Never trust a client-sent email or profile without
   that verification.
+- Sign in with Apple: when the app sends an `authorizationCode` and
+  `APPLE_TEAM_ID`, `APPLE_KEY_ID` and `APPLE_PRIVATE_KEY` are set, sign-in
+  exchanges it for a refresh token (`Account.appleRefreshToken`), and
+  account deletion revokes it (`utils/apple-tokens.ts`). Neither step ever
+  fails the sign-in or the deletion. The token is a credential: never log
+  it or return it from a route.
 - A client has **one active coach**. Accepting a coach (an invite or a
   request) must call `endPreviousCoaching(tx, clientId, newCoachId)` inside
   the same transaction. Removing a client uses `endCoachingBetween`.
@@ -234,10 +241,14 @@ Fixed rules:
   End an assignment by setting `status: "CANCELLED" | "COMPLETED"` and
   `endDate`. Relationships end by status (`ENDED`). `CheckIn` cascades from
   `PlanAssignment` and `PlanAssignment` cascades from `Plan`, so deleting a
-  `Plan` that has **any** assignment destroys check-ins too. Before
-  deleting a plan, refuse if any assignment exists, in any status. (Known
-  bug: `deletePlan` and `deleteDefaultPlan` check only `ACTIVE`; see the
-  root Status. Don't copy that pattern.)
+  `Plan` that has **any** assignment destroys check-ins too. So
+  `deletePlan` and `deleteDefaultPlan` refuse an `ACTIVE` one, archive
+  (`archivedAt`) a plan with any other assignment, and delete only a plan
+  that was never assigned (`removeOrArchivePlan`). Archived plans are
+  hidden from plan lists, the limit, the library's recent items,
+  `GET`/`PATCH` and new assignments, but anything read through an
+  assignment (history, check-ins, client detail) still shows them. A new
+  query that lists or picks plans adds `archivedAt: null`.
 - **Coach sessions** end, they aren't deleted, once one has started: set
   `cancelledAt` (`POST /coach/sessions/:id/end`). `deleteSession` refuses
   with `SESSION_HAS_HISTORY`. Occurrences are never stored: they are

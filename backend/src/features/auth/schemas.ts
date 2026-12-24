@@ -24,6 +24,8 @@ export const appleSchema = z.object({
   /** Apple gives the app the person's name on the first sign-in only, never in the token. */
   name: z.string().trim().min(1).max(100).optional(),
   role: role.optional(),
+  /** Exchanged for a refresh token so account deletion can revoke Apple access. Older builds omit it. */
+  authorizationCode: z.string().min(1).max(2048).optional(),
 });
 
 export const forgotPasswordSchema = z.object({

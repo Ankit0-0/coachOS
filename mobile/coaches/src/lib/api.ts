@@ -137,11 +137,19 @@ export const authApi = {
     });
   },
 
-  /** `name` is Apple's one-time gift on the first sign-in; the token never carries it. */
-  signInWithApple(identityToken: string, name?: string): Promise<AuthPayload> {
+  /**
+   * `name` is Apple's one-time gift on the first sign-in; the token never carries it.
+   * `authorizationCode` lets the server revoke Apple access on account deletion.
+   */
+  signInWithApple(identityToken: string, name?: string, authorizationCode?: string): Promise<AuthPayload> {
     return apiRequest<AuthPayload>('/auth/apple', {
       method: 'POST',
-      body: { identityToken, role: 'COACH' as Role, ...(name ? { name } : {}) },
+      body: {
+        identityToken,
+        role: 'COACH' as Role,
+        ...(name ? { name } : {}),
+        ...(authorizationCode ? { authorizationCode } : {}),
+      },
       auth: false,
     });
   },

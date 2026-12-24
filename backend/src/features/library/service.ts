@@ -88,7 +88,7 @@ function nameEquals(name: string) {
  */
 async function recentPlanItemNames(coachId: string, type: "WORKOUT" | "DIET"): Promise<string[]> {
   const plans = await prisma.plan.findMany({
-    where: { createdById: coachId, type, isDefault: false },
+    where: { createdById: coachId, type, isDefault: false, archivedAt: null },
     orderBy: { updatedAt: "desc" },
     take: RECENT_PLAN_LIMIT,
     select: { content: true },

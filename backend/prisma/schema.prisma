@@ -201,6 +201,12 @@ model Account {
   user              User     @relation(fields: [userId], references: [id], onDelete: Cascade)
   createdAt         DateTime @default(now())
 
+  /// Apple only: a credential, revoked when the account is deleted. Never
+  /// logged or returned by any route.
+  appleRefreshToken String?
+  /// The bundle ID the refresh token was issued to, needed to revoke it.
+  appleClientId     String?
+
   @@unique([provider, providerAccountId])
   @@index([userId])
 }
@@ -229,11 +235,16 @@ model Plan {
   customForClientId String?
   customForClient   User?   @relation("CustomPlanClient", fields: [customForClientId], references: [id], onDelete: Cascade)
 
+  /// Set when a plan that clients have used is "deleted": hidden from lists,
+  /// the limit and new assignments, but kept so their history stays intact.
+  archivedAt DateTime?
+
   assignments PlanAssignment[]
 
   @@index([createdById])
   @@index([type])
   @@index([customForClientId])
+  @@index([createdById, type, archivedAt])
 }
 
 model PlanAssignment {

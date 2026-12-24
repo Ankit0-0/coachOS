@@ -3,6 +3,7 @@ import type { CoachApprovalStatus, Plan, Prisma } from "@prisma/client";
 import { getLogger } from "../../config/logger.js";
 import { prisma } from "../../config/prisma.config.js";
 import { normalizePlanContent } from "../plan/content.js";
+import { removeOrArchivePlan } from "../plan/service.js";
 import * as messages from "../notification/messages.js";
 import { notifyInBackground } from "../notification/service.js";
 
@@ -124,7 +125,7 @@ export async function setCoachApproval(coachId: string, status: CoachApprovalSta
 
 export async function listDefaultPlans(type: "WORKOUT" | "DIET") {
   const plans = await prisma.plan.findMany({
-    where: { isDefault: true, type },
+    where: { isDefault: true, type, archivedAt: null },
     orderBy: { createdAt: "desc" },
   });
   return plans.map(serializePlan);
@@ -132,7 +133,7 @@ export async function listDefaultPlans(type: "WORKOUT" | "DIET") {
 
 export async function getDefaultPlan(planId: string) {
   const plan = await prisma.plan.findUnique({ where: { id: planId } });
-  if (!plan || !plan.isDefault) {
+  if (!plan || !plan.isDefault || plan.archivedAt) {
     getLogger().debug({ planId, isDefault: plan?.isDefault }, "getDefaultPlan: rejected — not a default plan");
     throw new Error("PLAN_NOT_FOUND");
   }
@@ -176,7 +177,7 @@ export async function updateDefaultPlan(
   },
 ) {
   const existing = await prisma.plan.findUnique({ where: { id: planId } });
-  if (!existing || !existing.isDefault) {
+  if (!existing || !existing.isDefault || existing.archivedAt) {
     getLogger().debug({ planId }, "updateDefaultPlan: rejected — not a default plan");
     throw new Error("PLAN_NOT_FOUND");
   }
@@ -210,7 +211,7 @@ export async function updateDefaultPlan(
 
 export async function deleteDefaultPlan(planId: string) {
   const plan = await prisma.plan.findUnique({ where: { id: planId } });
-  if (!plan || !plan.isDefault) {
+  if (!plan || !plan.isDefault || plan.archivedAt) {
     getLogger().debug({ planId }, "deleteDefaultPlan: rejected — not a default plan");
     throw new Error("PLAN_NOT_FOUND");
   }
@@ -226,6 +227,9 @@ export async function deleteDefaultPlan(planId: string) {
     throw new Error("PLAN_IN_USE");
   }
 
-  await prisma.plan.delete({ where: { id: planId } });
-  getLogger().info({ planId }, "deleteDefaultPlan: default plan deleted");
+  if (await removeOrArchivePlan(planId) === "archived") {
+    getLogger().info({ planId }, "deleteDefaultPlan: plan archived, history kept");
+  } else {
+    getLogger().info({ planId }, "deleteDefaultPlan: default plan deleted");
+  }
 }
