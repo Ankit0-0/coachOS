@@ -250,9 +250,9 @@ library.** The root `package.json` still lists `nativewind` and
     `SectionHeader`, `FieldRow`
   - Text and views: `ThemedText`, `ThemedView`
   - Controls: `Button`, `IconButton`, `Checkbox`, `Toggle`,
-    `SegmentedControl`, `Select`, `TextField`, `PasswordInput`
+    `SegmentedControl`, `Select`, `ChoiceChip`, `TextField`, `PasswordInput`
   - Chips and badges: `Chip`, `Pill`, `CountBadge`, `NumberBadge`,
-    `Avatar`, `IconTile`
+    `Avatar`, `IconTile`, `StarGlyph` (drawn: Material Symbols has no filled star)
   - Feedback: `Callout`, `InlineNotice`, `ProgressBar`
   - Layout: `Screen`, `KeyboardForm`, `PhoneColumn`, `useDesktopLayout`
   - Other: `PhotoViewer`, `AppearanceSection`

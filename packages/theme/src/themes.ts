@@ -60,6 +60,8 @@ export type Theme = {
 
   countBadge: string;
   onCountBadge: string;
+  /** Filled rating stars; empty ones use borderStrong. */
+  rating: string;
 
   chartBar: string;
   chartEmpty: string;
@@ -142,6 +144,8 @@ export const light: Theme = {
 
   countBadge: Palette.terracottaDeep,
   onCountBadge: Palette.white,
+  // 5.6:1 on surface
+  rating: '#7F6419',
 
   // landing ReviewVisual bars: `bg-forest/80` and `bg-forest/10`
   chartBar: '#46625B',
@@ -205,6 +209,8 @@ export const dark: Theme = {
 
   countBadge: Palette.terracottaLight,
   onCountBadge: '#2A140B',
+  // 10.9:1 on surface
+  rating: '#E8CF86',
 
   chartBar: Palette.sageMid,
   chartEmpty: '#2A2F2B',

@@ -45,8 +45,10 @@ export default function PrivacyPage() {
               <strong>Your coaching:</strong> workout and diet plans, the sets and meals you tick off and the weights
               and reps you log, weigh-ins, progress and meal photos, calories and macros (those your coach plans, and
               estimates of what you ate), comments you leave for your coach, the classes and calls a coach schedules
-              and who is on them, invites, requests to a coach, subscription dates, and each period’s fee and whether
-              it was paid, with any UPI reference you give. We never see or store bank or card details: payments happen
+              and who is on them, invites, requests to a coach, call requests you send a coach (the day, your message
+              and the phone number you share with them), ratings you give your coach (your comment is seen only by
+              that coach), subscription dates, and each period’s fee and whether it was paid, with any UPI reference
+              you give. We never see or store bank or card details: payments happen
               in your own UPI app.
             </>,
             <>
@@ -122,8 +124,13 @@ export default function PrivacyPage() {
               and phone number, and on Android and the web their UPI ID.
             </>,
             <>
+              <strong>A coach you ask for a call</strong> sees your name, the day you picked, your message and the
+              phone number you shared for it, even if they don’t become your coach.
+            </>,
+            <>
               <strong>Clients browsing Explore</strong> see a coach’s public profile (name, photo, bio, specialties,
-              experience) only if the coach chose to be listed.
+              experience, the certifications and languages they list, and their average star rating once three
+              clients have rated them) only if the coach chose to be listed. Rating comments are never public.
             </>,
             <>
               <strong>CoachFolio administrators</strong> review coach accounts before they can take on clients.

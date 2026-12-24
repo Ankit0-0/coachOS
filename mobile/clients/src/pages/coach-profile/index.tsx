@@ -3,6 +3,9 @@ import { useCallback, useState } from 'react';
 import { ActivityIndicator, StyleSheet, View } from 'react-native';
 
 import { DetailHeader } from '@/components/detail-header';
+import { BadgeRow, CertificationChips, LanguagesLine } from '@/components/explore/CoachBadges';
+import { ScheduleCallSheet } from '@/components/explore/ScheduleCallSheet';
+import { RatingSummary } from '@/components/explore/Stars';
 import { CLIENTS_ICON, EXPERIENCE_ICON, StatChip } from '@/components/explore/StatChip';
 import { ScreenScaffold } from '@/components/screen-scaffold';
 import { ThemedText } from '@/components/themed-text';
@@ -14,11 +17,12 @@ import { Section } from '@/components/ui/section';
 import { Radii, Spacing } from '@/constants/theme';
 import { useRefresh } from '@/hooks/use-refresh';
 import { useTheme } from '@/hooks/use-theme';
-import { ApiError, coachRequestApi, exploreApi, type DirectoryCoach } from '@/lib/api';
+import { ApiError, callRequestApi, coachRequestApi, exploreApi, type ClientCallRequest, type DirectoryCoach } from '@/lib/api';
+import { callDayLabel, callSentLine, firstName, openCallLine } from '@/lib/call-requests';
 import { requestSwitchWarning } from '@/lib/coach-switch';
 import { confirmDestructive } from '@/lib/confirm';
 import { clientCountLabel, experienceLabel, relationshipPill } from '@/lib/explore';
-import { TextField } from '@coachos/theme';
+import { CALL_ICON, TextField } from '@coachos/theme';
 
 const MAX_MESSAGE_LENGTH = 500;
 
@@ -38,6 +42,7 @@ export function CoachProfileScreen({ coachId }: { coachId: string }) {
   const [message, setMessage] = useState('');
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [notice, setNotice] = useState<Notice | null>(null);
+  const [isScheduling, setIsScheduling] = useState(false);
 
   const load = useCallback(async () => {
     try {
@@ -116,6 +121,35 @@ export function CoachProfileScreen({ coachId }: { coachId: string }) {
     setIsSubmitting(false);
   };
 
+  const handleCancelCall = async () => {
+    const call = coach?.openCallRequest;
+    if (!coach || !call) return;
+    const confirmed = await confirmDestructive({
+      title: 'Cancel call request?',
+      message: `${firstName(coach.name)} won’t call you on ${callDayLabel(call.date)}.`,
+      confirmLabel: 'Cancel request',
+    });
+    if (!confirmed) return;
+    setIsSubmitting(true);
+    setNotice(null);
+    try {
+      await callRequestApi.cancel(call.id);
+      await load();
+      setNotice({ tone: 'info', text: 'Call request cancelled.' });
+    } catch (error) {
+      await recoverFrom(error);
+    }
+    setIsSubmitting(false);
+  };
+
+  const handleCallSent = (request: ClientCallRequest) => {
+    setIsScheduling(false);
+    setCoach((current) =>
+      current ? { ...current, openCallRequest: { id: request.id, date: request.date, status: request.status } } : current,
+    );
+    setNotice({ tone: 'info', text: callSentLine(request.coach.name, request.date) });
+  };
+
   if (isLoading) {
     return (
       <ScreenScaffold includeBottomTabInset>
@@ -147,6 +181,8 @@ export function CoachProfileScreen({ coachId }: { coachId: string }) {
   const pill = relationshipPill(coach.relationship);
   const experience = experienceLabel(coach.yearsExperience);
   const clients = clientCountLabel(coach);
+  const openCall = coach.openCallRequest ?? null;
+  const canAskForCall = coach.acceptsCallRequests && !openCall;
 
   return (
     <ScreenScaffold includeBottomTabInset refreshing={isRefreshing} onRefresh={refresh}>
@@ -156,6 +192,7 @@ export function CoachProfileScreen({ coachId }: { coachId: string }) {
         <Avatar name={coach.name} size="lg" imageUrl={coach.avatarUrl} />
         <View style={styles.identityCopy}>
           <ThemedText type="heading">{coach.name}</ThemedText>
+          <RatingSummary rating={coach.rating} />
           {pill ? <Pill label={pill.label} tone={pill.tone} /> : null}
           {experience || clients ? (
             <View style={styles.stats}>
@@ -166,6 +203,13 @@ export function CoachProfileScreen({ coachId }: { coachId: string }) {
         </View>
       </View>
 
+      {coach.badges.length > 0 || coach.languages.length > 0 ? (
+        <View style={styles.facts}>
+          <BadgeRow badges={coach.badges} />
+          <LanguagesLine languages={coach.languages} />
+        </View>
+      ) : null}
+
       {coach.specialties.length > 0 ? (
         <Section title="Specialties">
           <View style={styles.specialties}>
@@ -173,6 +217,12 @@ export function CoachProfileScreen({ coachId }: { coachId: string }) {
               <Chip key={specialty} label={specialty} tone="green" />
             ))}
           </View>
+        </Section>
+      ) : null}
+
+      {coach.certifications.length > 0 ? (
+        <Section title="Certifications (as listed by the coach)">
+          <CertificationChips certifications={coach.certifications} />
         </Section>
       ) : null}
 
@@ -186,6 +236,21 @@ export function CoachProfileScreen({ coachId }: { coachId: string }) {
 
       <Section title="Coaching">
         <Card style={styles.actionCard}>
+          {openCall ? (
+            <View style={[styles.callStatus, { backgroundColor: theme.surfaceInset }]}>
+              <ThemedText type="smallBold">{openCallLine(openCall, coach.name)}</ThemedText>
+              <View style={styles.callCancel}>
+                <Button
+                  label="Cancel request"
+                  variant="ghost"
+                  size="sm"
+                  onPress={() => void handleCancelCall()}
+                  disabled={isSubmitting}
+                />
+              </View>
+            </View>
+          ) : null}
+
           {coach.relationship === 'COACHING' ? (
             <>
               <ThemedText type="smallBold">{coach.name} is your coach</ThemedText>
@@ -220,8 +285,19 @@ export function CoachProfileScreen({ coachId }: { coachId: string }) {
             <>
               <ThemedText type="smallBold">Ask {coach.name} to coach you</ThemedText>
               <ThemedText type="small" themeColor="textSecondary">
-                They&apos;ll see your name and email with your request, and can accept or decline.
+                {canAskForCall
+                  ? 'Not sure yet? Ask for an intro call on one of the next 5 days, or send a request to join.'
+                  : 'They’ll see your name and email with your request, and can accept or decline.'}
               </ThemedText>
+              {canAskForCall ? (
+                <Button
+                  label="Schedule an intro call"
+                  icon={CALL_ICON}
+                  onPress={() => setIsScheduling(true)}
+                  disabled={isSubmitting}
+                  fullWidth
+                />
+              ) : null}
               <View style={styles.field}>
                 <ThemedText type="label" themeColor="textSecondary">
                   Message (optional)
@@ -238,7 +314,18 @@ export function CoachProfileScreen({ coachId }: { coachId: string }) {
                   {message.length}/{MAX_MESSAGE_LENGTH}
                 </ThemedText>
               </View>
-              <Button label="Request to join" onPress={() => void handleRequest()} loading={isSubmitting} fullWidth />
+              {canAskForCall ? (
+                <ThemedText type="meta" themeColor="textMuted">
+                  A request to join shares your name and email, and {firstName(coach.name)} can accept or decline.
+                </ThemedText>
+              ) : null}
+              <Button
+                label="Request to join"
+                variant={canAskForCall ? 'secondary' : 'primary'}
+                onPress={() => void handleRequest()}
+                loading={isSubmitting}
+                fullWidth
+              />
             </>
           )}
 
@@ -255,6 +342,14 @@ export function CoachProfileScreen({ coachId }: { coachId: string }) {
           ) : null}
         </Card>
       </Section>
+
+      {isScheduling ? (
+        <ScheduleCallSheet
+          coach={{ id: coach.id, name: coach.name }}
+          onClose={() => setIsScheduling(false)}
+          onSent={handleCallSent}
+        />
+      ) : null}
     </ScreenScaffold>
   );
 }
@@ -282,6 +377,17 @@ const styles = StyleSheet.create({
   },
   actionCard: {
     gap: Spacing.two,
+  },
+  facts: {
+    gap: Spacing.two,
+  },
+  callStatus: {
+    borderRadius: Radii.lg,
+    padding: Spacing.three,
+    gap: Spacing.two,
+  },
+  callCancel: {
+    alignSelf: 'flex-start',
   },
   stateCard: {
     gap: Spacing.two,

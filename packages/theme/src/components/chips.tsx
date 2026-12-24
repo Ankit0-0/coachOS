@@ -66,8 +66,13 @@ export function Pill({ label, tone = 'neutral' }: { label: string; tone?: PillTo
   return <Chip label={label} tone={PILL_TO_CHIP[tone]} />;
 }
 
+/** "9+" past `max`. */
+export function countBadgeLabel(count: number, max = 99): string {
+  return count > max ? `${max}+` : String(count);
+}
+
 /** Count dot for unread and pending items. */
-export function CountBadge({ count, accessibilityLabel }: { count: number; accessibilityLabel?: string }) {
+export function CountBadge({ count, accessibilityLabel, max = 99 }: { count: number; accessibilityLabel?: string; max?: number }) {
   const theme = useTheme();
   if (count <= 0) return null;
   return (
@@ -75,7 +80,7 @@ export function CountBadge({ count, accessibilityLabel }: { count: number; acces
       accessibilityLabel={accessibilityLabel ?? String(count)}
       style={[styles.count, { backgroundColor: theme.countBadge }]}>
       <ThemedText type="chip" themeColor="onCountBadge" style={styles.tabular}>
-        {count > 99 ? '99+' : count}
+        {countBadgeLabel(count, max)}
       </ThemedText>
     </View>
   );

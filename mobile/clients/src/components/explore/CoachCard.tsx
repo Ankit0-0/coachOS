@@ -1,5 +1,7 @@
 import { Pressable, StyleSheet, View } from 'react-native';
 
+import { BadgeRow, CertificationChips, LanguagesLine } from '@/components/explore/CoachBadges';
+import { RatingSummary } from '@/components/explore/Stars';
 import { CLIENTS_ICON, EXPERIENCE_ICON, StatChip } from '@/components/explore/StatChip';
 import { ThemedText } from '@/components/themed-text';
 import { Avatar } from '@/components/ui/avatar';
@@ -11,6 +13,7 @@ import { clientCountLabel, experienceLabel, relationshipPill } from '@/lib/explo
 
 /** More than this and the badges wrap into a second line that pushes the stats out of a scan. */
 const MAX_SPECIALTY_BADGES = 3;
+const MAX_CERTIFICATION_CHIPS = 2;
 
 type CoachCardProps = {
   coach: DirectoryCoach;
@@ -18,9 +21,10 @@ type CoachCardProps = {
 };
 
 /**
- * A coach as a scannable profile: who (photo, name, the opening of their bio),
- * what they coach (specialty badges), and why to trust them (stat chips). Each
- * row appears only when there's something real to put in it.
+ * A coach as a scannable profile: who (photo, name, rating, the opening of
+ * their bio), what they coach (specialty badges), and why to trust them
+ * (badges, certifications, stat chips). Each row appears only when there's
+ * something real to put in it.
  */
 export function CoachCard({ coach, onPress }: CoachCardProps) {
   const relationship = relationshipPill(coach.relationship);
@@ -45,6 +49,9 @@ export function CoachCard({ coach, onPress }: CoachCardProps) {
               </ThemedText>
               {relationship ? <Pill label={relationship.label} tone={relationship.tone} /> : null}
             </View>
+            <View style={styles.ratingRow}>
+              <RatingSummary rating={coach.rating} />
+            </View>
             {/* There's no headline field, so the bio's opening stands in for one. */}
             {coach.bio ? (
               <ThemedText type="small" themeColor="textSecondary" numberOfLines={2}>
@@ -53,6 +60,8 @@ export function CoachCard({ coach, onPress }: CoachCardProps) {
             ) : null}
           </View>
         </View>
+
+        <BadgeRow badges={coach.badges} />
 
         {badges.length > 0 ? (
           <View style={styles.wrapRow}>
@@ -63,12 +72,16 @@ export function CoachCard({ coach, onPress }: CoachCardProps) {
           </View>
         ) : null}
 
+        <CertificationChips certifications={coach.certifications} max={MAX_CERTIFICATION_CHIPS} />
+
         {experience || clients ? (
           <View style={styles.wrapRow}>
             {experience ? <StatChip icon={EXPERIENCE_ICON} label={experience} /> : null}
             {clients ? <StatChip icon={CLIENTS_ICON} label={clients} /> : null}
           </View>
         ) : null}
+
+        <LanguagesLine languages={coach.languages} />
       </Card>
     </Pressable>
   );
@@ -95,6 +108,9 @@ const styles = StyleSheet.create({
   },
   name: {
     flexShrink: 1,
+  },
+  ratingRow: {
+    flexDirection: 'row',
   },
   wrapRow: {
     flexDirection: 'row',

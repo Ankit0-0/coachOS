@@ -3,6 +3,7 @@ import { useRouter, type Href } from 'expo-router';
 import { useEffect, useRef } from 'react';
 
 import { useAuth } from '@/contexts/auth';
+import { useInbox } from '@/lib/inbox';
 import { registerForPushNotifications } from '@/lib/push-notifications';
 import { applyReminderSchedule, loadReminderSettings } from '@/lib/reminders';
 
@@ -10,13 +11,14 @@ import { applyReminderSchedule, loadReminderSettings } from '@/lib/reminders';
  * Mounted once in the root layout. While someone is signed in it keeps this
  * device registered for pushes and their reminders scheduled, and opens the
  * screen a notification points at when it is tapped — including the tap that
- * launched the app.
+ * launched the app. A push that lands while the app is open bumps the bell.
  */
 export function NotificationsBridge() {
   const { isSignedIn } = useAuth();
   const router = useRouter();
   const lastResponse = Notifications.useLastNotificationResponse();
   const handled = useRef<string | null>(null);
+  const { refresh } = useInbox();
 
   useEffect(() => {
     if (!isSignedIn) return;
@@ -25,6 +27,12 @@ export function NotificationsBridge() {
       await applyReminderSchedule(await loadReminderSettings());
     })();
   }, [isSignedIn]);
+
+  useEffect(() => {
+    if (!isSignedIn) return;
+    const subscription = Notifications.addNotificationReceivedListener(() => void refresh());
+    return () => subscription.remove();
+  }, [isSignedIn, refresh]);
 
   useEffect(() => {
     if (!isSignedIn || !lastResponse) return;

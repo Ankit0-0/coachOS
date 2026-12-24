@@ -4,7 +4,8 @@ import { useCallback, useState } from 'react';
 import { ActivityIndicator, Image, Pressable, StyleSheet, View } from 'react-native';
 
 import { CoachStrip } from '@/components/home/CoachStrip';
-import { LockedState } from '@/components/locked-state';
+import { FindCoachHome } from '@/components/home/FindCoachHome';
+import { InboxBell } from '@/components/home/InboxBell';
 import { PlanCard, type HomePlanCard } from '@/components/plan-card';
 import { PlanStateCard } from '@/components/plan-state-card';
 import { ScreenScaffold } from '@/components/screen-scaffold';
@@ -23,6 +24,7 @@ import { withPending } from '@/lib/async-task';
 import { addDays, longDateLabel, todayKey } from '@/lib/dates';
 import { summariseDay, type MealMacrosRow } from '@/lib/macros';
 import { pickAndUploadImage } from '@/lib/image-upload';
+import { useInbox } from '@/lib/inbox';
 import { cyclePositionLabel, dietDayOf, parseDietContent, parseWorkoutContent, workoutDayOf } from '@/lib/plan-content';
 import { formatCalories, formatDuration } from '@/lib/plan-units';
 import { useOpenPhotoViewer } from '@/lib/photo-viewer';
@@ -48,6 +50,7 @@ export function HomeScreen() {
   const router = useRouter();
   const openViewer = useOpenPhotoViewer();
   const onboarding = useOnboardingStatus();
+  const { refresh: refreshInbox } = useInbox();
   const tracking = useTrackingAssignments();
   // Today's day of each cycle, resolved by the backend.
   const schedule = useTodaySchedule();
@@ -128,7 +131,8 @@ export function HomeScreen() {
       void loadTodayProgress();
       void loadTodayUpdate();
       void loadNextSession();
-    }, [loadTodayProgress, loadTodayUpdate, loadNextSession]),
+      void refreshInbox();
+    }, [loadTodayProgress, loadTodayUpdate, loadNextSession, refreshInbox]),
   );
 
   const { isRefreshing, refresh } = useRefresh(
@@ -138,6 +142,7 @@ export function HomeScreen() {
     loadTodayProgress,
     loadTodayUpdate,
     loadNextSession,
+    refreshInbox,
   );
 
   const shownWeight = weightValue ?? (todayEntry ? String(todayEntry.weightKg) : '');
@@ -265,7 +270,7 @@ export function HomeScreen() {
   }
 
   if (!onboarding.hasCoach) {
-    return <LockedState title="Home" refreshing={isRefreshing} onRefresh={refresh} />;
+    return <FindCoachHome onRefresh={onboarding.reload} />;
   }
 
   return (
@@ -275,12 +280,15 @@ export function HomeScreen() {
       onRefresh={refresh}
       pinnedHeader={onboarding.coach ? <CoachStrip coach={onboarding.coach} /> : null}>
       <View style={styles.header}>
-        <ThemedText type="display">Ready for today?</ThemedText>
-        <ThemedText themeColor="textSecondary">
-          {planCards.length > 0
-            ? 'Here is what your coach has lined up for today.'
-            : 'Your plans will show up here as soon as your coach assigns them.'}
-        </ThemedText>
+        <View style={styles.headerCopy}>
+          <ThemedText type="display">Ready for today?</ThemedText>
+          <ThemedText themeColor="textSecondary">
+            {planCards.length > 0
+              ? 'Here is what your coach has lined up for today.'
+              : 'Your plans will show up here as soon as your coach assigns them.'}
+          </ThemedText>
+        </View>
+        <InboxBell />
       </View>
 
       <Section title="Today">
@@ -420,8 +428,14 @@ export function HomeScreen() {
 
 const styles = StyleSheet.create({
   header: {
-    gap: Spacing.two,
+    flexDirection: 'row',
+    alignItems: 'flex-start',
+    gap: Spacing.three,
     paddingTop: Spacing.two,
+  },
+  headerCopy: {
+    flex: 1,
+    gap: Spacing.two,
   },
   cards: {
     gap: Spacing.three,
