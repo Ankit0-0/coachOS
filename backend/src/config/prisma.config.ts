@@ -1,14 +1,26 @@
 import { PrismaPg } from "@prisma/adapter-pg";
 import { PrismaClient } from "@prisma/client";
 
+import { pgConnectionConfig, type DatabaseSslLabel } from "./database-ssl.js";
 import { env } from "./env.js";
+import { logger } from "./logger.js";
 
 export class PrismaService {
   private static instance: PrismaService | undefined;
   public readonly client: PrismaClient;
+  /** How the connection is secured, for the boot log and the production warning. */
+  public readonly sslLabel: DatabaseSslLabel;
+  private readonly dbHost: string;
 
   private constructor() {
-    const adapter = new PrismaPg({ connectionString: env.databaseUrl, max: env.dbPoolMax });
+    const { connectionString, ssl, sslLabel } = pgConnectionConfig(env.databaseUrl, env.databaseCaCert);
+    this.sslLabel = sslLabel;
+    this.dbHost = new URL(connectionString).hostname;
+    const adapter = new PrismaPg({
+      connectionString,
+      ...(ssl !== undefined ? { ssl } : {}),
+      max: env.dbPoolMax,
+    });
     this.client = new PrismaClient({ adapter });
   }
 
@@ -24,6 +36,8 @@ export class PrismaService {
    * health check, and fail every request. Failing here fails the deploy instead.
    */
   public async connect(): Promise<void> {
+    // The hostname only: the URL carries the user and password.
+    logger.info({ dbHost: this.dbHost, dbSsl: this.sslLabel }, "database: connecting");
     await this.client.$connect();
     await this.client.$queryRaw`SELECT 1`;
   }

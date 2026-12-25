@@ -13,6 +13,8 @@ export default defineConfig({
     // tests/social-sign-in.test.ts reach the (mocked) token checks.
     env: {
       LOG_LEVEL: "silent",
+      // Tests use local Postgres, which has no TLS.
+      DATABASE_CA_CERT: "",
       EARLY_ACCESS_RATE_LIMIT_MAX: "100000",
       AUTH_RATE_LIMIT_MAX: "100000",
       PASSWORD_RESET_RATE_LIMIT_MAX: "100000",

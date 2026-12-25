@@ -97,6 +97,11 @@ function warnAboutProductionConfig(): void {
   if (!env.appleTeamId || !env.appleKeyId || !env.applePrivateKey) {
     logger.warn("Apple token revocation is off: APPLE_TEAM_ID, APPLE_KEY_ID or APPLE_PRIVATE_KEY is not set");
   }
+  if (PrismaService.getInstance().sslLabel === "encrypt-no-verify") {
+    logger.warn(
+      "DATABASE_CA_CERT is not set: the database connection is encrypted but its certificate is not verified",
+    );
+  }
   if (!env.sentryDsn) logger.warn("SENTRY_DSN is not set: server errors are not reported");
   if (env.aiProvider !== "none" && (!env.aiProviderApiKey || !env.aiTextModel || !env.aiVisionModel)) {
     logger.warn(

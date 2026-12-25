@@ -19,7 +19,8 @@ src/
   app.ts               middleware order, CORS, `/` and `/heartbeat`, /v1 mount, final error handler
   router.ts            mounts every feature router under /v1
   config/              env.ts (the only reader of process.env), logger.ts, http-logger.ts,
-                       request-context.ts, redaction.ts, sentry.ts, prisma.config.ts (exports `prisma`)
+                       request-context.ts, redaction.ts, sentry.ts, prisma.config.ts (exports `prisma`),
+                       database-ssl.ts (TLS settings from DATABASE_URL)
   middleware/          auth.ts (requireAuth), role.ts (requireRole), rate-limit.ts
   features/<name>/     routes.ts · schemas.ts · service.ts (+ feature-local helpers)
   utils/               cross-feature helpers: coach-access, coach-approval, calendar, weight,
@@ -350,9 +351,13 @@ Fixed rules:
   `warnAboutProductionConfig()` in `server.ts`.
 - `CLIENT_URL` is the CORS allowlist (comma-separated exact origins). In
   development any `localhost` / `127.0.0.1` port is allowed automatically.
-- `DATABASE_URL` for Aiven needs `?uselibpqcompat=true&sslmode=require`.
-  Without the first parameter, node-postgres rejects Aiven's certificate
-  chain.
+- Database TLS is decided in `src/config/database-ssl.ts`, never by pg's
+  reading of the URL. `DATABASE_URL` for Aiven needs `?sslmode=require`
+  (`uselibpqcompat` is ignored). That alone encrypts without verifying the
+  certificate. Set `DATABASE_CA_CERT` to the PEM text from Aiven → service →
+  Overview → "CA certificate" to verify it fully (a literal `\n` is read as a
+  newline). Migrations don't use this: `prisma.config.ts` passes the raw
+  `DATABASE_URL` to Prisma's own engine.
 
 ## 9. TypeScript and imports
 
