@@ -146,7 +146,7 @@ one, stop and ask instead of building it.
 | S3 key layout `users/{userId}/{purpose}/{id}.{ext}` | `backend/src/features/upload/service.ts` | Ownership checks and account-deletion cleanup |
 | Applied migration folders | `backend/prisma/migrations/` | `prisma migrate deploy` fails on boot and production goes down |
 | Environment variable **names** | `env.ts`, `eas.json`, `.env.example` files | The values set in Render and EAS stop being read |
-| `*.onrender.com` hostnames, including the API at `https://coachos-fxor.onrender.com/v1` | `eas.json`, docs, `CLIENT_URL` | Installed builds and live CORS entries point there |
+| `*.onrender.com` hostnames, including the API at `https://coachfolio-backend-production.onrender.com/v1` | `eas.json`, docs, `CLIENT_URL` | Installed builds and live CORS entries point there. Builds from before 25 December 2026 call the previous API, `https://coachos-fxor.onrender.com/v1` |
 
 The `coachos` strings left in these identifiers are deliberate. Don't
 "finish the rename."

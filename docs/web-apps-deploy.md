@@ -22,7 +22,7 @@ These are read at build time, so changing one needs a redeploy.
 
 | Variable | Value |
 |---|---|
-| `EXPO_PUBLIC_API_URL` | `https://coachos-fxor.onrender.com/v1` |
+| `EXPO_PUBLIC_API_URL` | `https://coachfolio-backend-production.onrender.com/v1` |
 | `EXPO_PUBLIC_SENTRY_DSN` | That app's Sentry DSN. Web reports JS errors only. |
 | `EXPO_PUBLIC_SENTRY_ENVIRONMENT` | `production` |
 | `EXPO_PUBLIC_GOOGLE_CLIENT_ID` | The Google **web** client ID. Unset hides the Google button. |
