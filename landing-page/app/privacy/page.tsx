@@ -63,7 +63,8 @@ export default function PrivacyPage() {
               removed before a report is sent.
             </>,
             <>
-              <strong>Early access list:</strong> if you join it on this website, your email address and phone type.
+              <strong>Launch updates:</strong> if you signed up for them on an earlier version of this website, your email
+              address and phone type.
             </>,
           ]}
         />

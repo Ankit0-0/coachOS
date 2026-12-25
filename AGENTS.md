@@ -374,8 +374,8 @@ rows. The client app hides Pay with UPI and the UPI ID on iOS.
 **Admin website:** coach approval, starter plans, the exercise and diet
 library, early-access signups.
 
-**Landing page:** coachfolio.in, with early-access signup, links to the web
-apps, and privacy, terms and account-deletion pages (18+, AI consent, DPDP
+**Landing page:** coachfolio.in, which sends coaches and clients to the web
+apps, with privacy, terms and account-deletion pages (18+, AI consent, DPDP
 rights and a grievance contact).
 
 **Backend:** rate limits, redacted request logs, S3 uploads, hourly renewal
@@ -412,14 +412,16 @@ a secret: see `docs/store-release.md` and `docs/web-apps-deploy.md`.
 - Store listings and reviewer accounts. Create the reviewer accounts with
   `backend/scripts/seed-demo.ts --create-client` (see its header). Google
   Play first needs a closed test with 12 testers for 14 days.
-- Post the launch series once coachfolio.in and its form are live.
+- Rewrite the launch series before posting it: every post still asks for
+  early access, which coachfolio.in no longer offers.
 
 **Code**
 - `/v1/coach/calls` is a legacy shim over coach sessions for builds made
   before recurring sessions (`legacyCoachCallRouter`). Remove it once no
   such build is installed.
-- The early-access form sends `audience` (COACH or CLIENT), but the backend
-  drops it. It needs a column.
+- Early access is closed: the landing page no longer has the form. The
+  backend route, its table and the admin page remain, holding the signups
+  already collected. Remove them once those people have been emailed.
 - Three components still use `accessibilityState`, which React Native Web
   drops. Convert them to `aria-*`: `CycleLengthPicker.tsx`,
   `pages/create-plan/index.tsx` (coach app),

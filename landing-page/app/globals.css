@@ -43,36 +43,19 @@ body {
 }
 
 /*
-  Entrance motion, in CSS so it never depends on hydration.
-  - .rise-in: plays once on load (the hero phones).
-  - .reveal: hidden only once the inline script in layout.tsx has tagged
-    <html> with .js-reveal, and shown when that script's observer adds
-    .is-visible. No JavaScript means no .js-reveal, so everything shows.
-  Both do nothing for anyone who prefers reduced motion.
+  The page's one entrance: the hero phones rise in once on load. CSS only, so
+  it never depends on hydration, and it's off under reduced motion.
 */
 @media (prefers-reduced-motion: no-preference) {
   .rise-in {
-    animation: rise-in 0.7s cubic-bezier(0.2, 0.7, 0.2, 1) both;
-  }
-
-  .js-reveal .reveal {
-    opacity: 0;
-    transform: translateY(20px);
-    transition:
-      opacity 0.6s ease-out,
-      transform 0.6s ease-out;
-  }
-
-  .js-reveal .reveal.is-visible {
-    opacity: 1;
-    transform: none;
+    animation: rise-in 0.8s cubic-bezier(0.2, 0.7, 0.2, 1) both;
   }
 }
 
 @keyframes rise-in {
   from {
     opacity: 0;
-    translate: 0 24px;
+    translate: 0 48px;
   }
   to {
     opacity: 1;

@@ -1,8 +1,8 @@
 # CoachFolio landing page
 
-The pre-launch marketing site for CoachFolio: Next.js (App Router), built as a
-static export and served by Render. Visitors join early access as a coach or
-a client; the signup goes to the backend's `POST /v1/early-access`.
+The marketing site for CoachFolio: Next.js (App Router), built as a static
+export and served by Render. It sends coaches and clients to the two web apps
+and calls no API.
 
 ## Local development
 
@@ -10,12 +10,11 @@ From the repo root:
 
 ```bash
 pnpm install
-cp landing-page/.env.example landing-page/.env.local   # points at the backend
+cp landing-page/.env.example landing-page/.env.local   # set the two web-app URLs
 pnpm --filter coachos-landing dev
 ```
 
-The early-access form needs the backend running (`pnpm dev:backend`) to
-accept a signup; the rest of the page works without it.
+The "Open the … app" links show only once both web-app URLs are real ones.
 
 ## Build
 
@@ -25,11 +24,11 @@ pnpm --filter coachos-landing build   # writes static files to out/
 
 ## Layout
 
-- `app/`: the page, fonts, global styles and the scroll-reveal script
+- `app/`: the page, the legal pages, fonts and global styles
 - `components/sections/`: one file per page section
-- `components/mockups/`: the phone screens and "scattered tools", drawn in
-  HTML/CSS
-- `components/early-access/`: the signup modal and its provider
-- `lib/early-access.ts`: the one call to the backend
+- `components/mockups/`: the phone screens, coach-app panels and "scattered
+  tools", drawn in HTML/CSS
+- `components/app-link.tsx`: the one call to action
+- `lib/web-apps.ts`: where the two web apps live
 
 See `AGENTS.md` for conventions.

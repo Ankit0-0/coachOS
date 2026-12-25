@@ -2,8 +2,8 @@
  * Where the two web apps live. Read at build time, so a change needs a redeploy.
  *
  * Null until both are real URLs: unset, the .env.example placeholder, or
- * anything that isn't http(s) keeps the hero's "Open the web app" hidden
- * rather than shipping a button that leads nowhere.
+ * anything that isn't http(s) keeps every "Open the … app" link hidden rather
+ * than shipping a button that leads nowhere.
  */
 
 export type WebApps = { coach: string; client: string };

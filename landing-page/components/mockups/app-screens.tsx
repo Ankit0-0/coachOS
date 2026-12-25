@@ -1,5 +1,5 @@
-import type { ReactNode } from 'react';
-
+import { Button, Card, Chevron, Chip, DetailHeader, Inset, Progress, Row, ScreenTitle, SectionTitle } from '@/components/mockups/app-parts';
+import { RosterRows } from '@/components/mockups/coach-panels';
 import { Initials, PhoneFrame, ScreenBody, TabBar } from '@/components/mockups/phone';
 
 /*
@@ -11,109 +11,12 @@ import { Initials, PhoneFrame, ScreenBody, TabBar } from '@/components/mockups/p
 
 type ScreenProps = { className?: string };
 
-/** An outer card: `surface` on the page, radius xl, the apps' card shadow. */
-function Card({ children, className = '' }: { children: ReactNode; className?: string }) {
-  return (
-    <div
-      className={`rounded-[1.5em] border border-app-border bg-app-surface shadow-[0_0.06em_0.15em_rgba(24,59,50,0.06),0_0.5em_1.5em_-0.8em_rgba(24,59,50,0.18)] ${className}`}
-    >
-      {children}
-    </div>
-  );
-}
-
-/** The cream tray inside a card that holds rows. */
-function Inset({ children, className = '' }: { children: ReactNode; className?: string }) {
-  return <div className={`rounded-[1.25em] bg-app-inset p-[0.6em] ${className}`}>{children}</div>;
-}
-
-/** A white row inside an inset tray. */
-function Row({ children, className = '' }: { children: ReactNode; className?: string }) {
-  return <div className={`rounded-[0.9em] border border-app-border bg-app-surface ${className}`}>{children}</div>;
-}
-
-function ScreenTitle({ children }: { children: ReactNode }) {
-  return <p className="mt-[0.5em] font-display text-[1.8em] font-bold leading-tight tracking-tight text-app-heading">{children}</p>;
-}
-
-function SectionTitle({ children, aside }: { children: ReactNode; aside?: ReactNode }) {
-  return (
-    <div className="mb-[0.55em] mt-[1.2em] flex items-center justify-between">
-      <p className="font-display text-[1.2em] font-bold text-app-heading">{children}</p>
-      {aside}
-    </div>
-  );
-}
-
-type ChipTone = 'green' | 'warm' | 'neutral';
-
-function Chip({ children, tone = 'neutral', className = '' }: { children: ReactNode; tone?: ChipTone; className?: string }) {
-  const tones: Record<ChipTone, string> = {
-    green: 'bg-app-chip text-app-chip-text',
-    warm: 'bg-app-warm text-app-warm-text',
-    neutral: 'bg-app-neutral text-app-neutral-text',
-  };
-  return (
-    <span className={`whitespace-nowrap rounded-full px-[0.75em] py-[0.3em] text-[0.78em] font-medium ${tones[tone]} ${className}`}>
-      {children}
-    </span>
-  );
-}
-
-function Button({ children, variant = 'primary', className = '' }: { children: ReactNode; variant?: 'primary' | 'outline'; className?: string }) {
-  return (
-    <span
-      className={`flex items-center justify-center rounded-[0.9em] px-[1em] py-[0.6em] text-[0.9em] font-semibold ${
-        variant === 'primary' ? 'bg-app-primary text-app-on-primary' : 'border border-app-border bg-app-surface text-app-text'
-      } ${className}`}
-    >
-      {children}
-    </span>
-  );
-}
-
-function Progress({ percent, color }: { percent: number; color: string }) {
-  return (
-    <div className="h-[0.4em] overflow-hidden rounded-full bg-app-chart-empty">
-      <div className={`h-full rounded-full ${color}`} style={{ width: `${percent}%` }} />
-    </div>
-  );
-}
-
-function Chevron({ direction = 'right', className = 'text-app-muted' }: { direction?: 'right' | 'left'; className?: string }) {
-  return (
-    <svg viewBox="0 0 8 14" className={`h-[0.7em] w-auto shrink-0 ${className}`} fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round">
-      <path d={direction === 'right' ? 'M1.5 1.5L6.5 7l-5 5.5' : 'M6.5 1.5L1.5 7l5 5.5'} />
-    </svg>
-  );
-}
-
-/** The round back button and title of a pushed screen (DetailHeader in the apps). */
-function DetailHeader({ title, subtitle }: { title: string; subtitle: string }) {
-  return (
-    <div className="mt-[0.4em] flex items-center gap-[0.8em]">
-      <span className="flex h-[2.7em] w-[2.7em] shrink-0 items-center justify-center rounded-full border border-app-border bg-app-surface">
-        <Chevron direction="left" className="text-app-text" />
-      </span>
-      <div className="min-w-0">
-        <p className="truncate font-display text-[1.6em] font-bold leading-tight tracking-tight text-app-heading">{title}</p>
-        <p className="truncate text-[0.88em] text-app-secondary">{subtitle}</p>
-      </div>
-    </div>
-  );
-}
-
-/** Coach app → Clients tab: a request, the roster, and the invite form. */
+/** Coach app → Clients tab: a request, then the roster with whoever needs the coach first. */
 export function CoachClientsScreen({ className }: ScreenProps) {
-  const roster = [
-    { name: 'Arjun Mehta', email: 'arjun.mehta@example.com' },
-    { name: 'Priya Sharma', email: 'priya.sharma@example.com' },
-    { name: 'Rahul Verma', email: 'rahul.verma@example.com' },
-  ];
   return (
     <PhoneFrame
       className={className}
-      label="CoachFolio coach app, Clients screen: a request from Neha Kapoor with her message and Accept or Decline, a roster of three clients, and a form to invite a client by email with a subscription length."
+      label="CoachFolio coach app, Clients screen: a request from Neha Kapoor with a message and Accept or Decline, then a roster where three clients who need attention come first, each marked with a red dot."
     >
       <ScreenBody>
         <ScreenTitle>Clients</ScreenTitle>
@@ -147,202 +50,19 @@ export function CoachClientsScreen({ className }: ScreenProps) {
         </Card>
 
         <SectionTitle
-          aside={<span className="rounded-full bg-app-warm px-[0.65em] py-[0.15em] text-[0.75em] font-semibold text-app-warm-text">3</span>}
+          aside={
+            <span className="flex gap-[0.4em]">
+              <Chip tone="warm">3 need attention</Chip>
+              <Chip>12</Chip>
+            </span>
+          }
         >
           Roster
         </SectionTitle>
-        <Card className="p-[0.6em]">
-          <Inset className="flex flex-col gap-[0.45em]">
-            {roster.map((client) => (
-              <Row key={client.name} className="flex items-center gap-[0.7em] px-[0.8em] py-[0.6em]">
-                <Initials name={client.name} size={2.6} />
-                <div className="min-w-0 flex-1">
-                  <p className="truncate text-[0.9em] font-semibold text-app-text">{client.name}</p>
-                  <p className="truncate text-[0.8em] text-app-secondary">{client.email}</p>
-                </div>
-                <Chevron />
-              </Row>
-            ))}
-          </Inset>
-        </Card>
-
-        <SectionTitle>Invite a client</SectionTitle>
-        <Card className="p-[1.1em]">
-          <div className="flex gap-[0.5em]">
-            <span className="min-w-0 flex-1 truncate rounded-[0.9em] border border-app-border-input px-[0.8em] py-[0.6em] text-[0.88em] text-app-muted">
-              client@example.com
-            </span>
-            <Button>Send</Button>
-          </div>
-          <p className="mt-[0.8em] text-[0.8em] text-app-secondary">Subscription length</p>
-          <div className="mt-[0.4em] grid grid-cols-5 rounded-[0.9em] border border-app-border bg-app-inset p-[0.25em] text-center text-[0.8em]">
-            {['1 mo', '3 mo', '6 mo', '12 mo', 'Ongoing'].map((option) => (
-              <span
-                key={option}
-                className={`rounded-[0.7em] py-[0.45em] ${option === '3 mo' ? 'bg-app-primary font-semibold text-app-on-primary' : 'text-app-text'}`}
-              >
-                {option}
-              </span>
-            ))}
-          </div>
-        </Card>
+        <RosterRows />
       </ScreenBody>
       <TabBar app="coach" active="Clients" />
     </PhoneFrame>
-  );
-}
-
-/**
- * Coach app → one client, scrolled to Progress: the weight trend and the
- * month's check-in calendar. The screen's top half (profile, current plans)
- * is above the fold here, as it would be on the phone.
- */
-export function CoachClientDetailScreen({ className }: ScreenProps) {
-  // Six weeks of weigh-ins: a gentle, uneven trend — nothing dramatic.
-  const weights = [67.4, 67.5, 67.1, 67.2, 66.8, 66.9, 66.5, 66.6, 66.3, 66.1];
-  // The apps' padded axis (packages/theme weightAxis) for these values.
-  const ticks = [69, 68, 67, 66, 65];
-  const [top, bottom] = [ticks[0], ticks[ticks.length - 1]];
-  const y = (kg: number) => ((top - kg) / (top - bottom)) * 60;
-  const x = (index: number) => 12 + (index / (weights.length - 1)) * 86;
-  const points = weights.map((kg, index) => `${x(index)},${y(kg)}`).join(' ');
-
-  // September, Sunday first: [workout, diet] completion per day, null for a rest day.
-  const month: ([number, number] | null)[] = [
-    [1, 1], [0.6, 1], [1, 0.5], null, [1, 1], [1, 0.75], [0.8, 1],
-    [1, 1], null, [1, 1], [1, 0.5], [1, 1], [0.5, 0.75], null,
-    [1, 1], [1, 1], [0.7, 1], [1, 0.5], null, [1, 1], [1, 1],
-    [1, 0.75], [1, 1], [0.4, 0.5], [0, 0], [0, 0], [0, 0], null,
-    [0, 0], [0, 0],
-  ];
-  const firstWeekday = 2; // 1 September 2026 is a Tuesday.
-
-  return (
-    <PhoneFrame
-      className={className}
-      label="CoachFolio coach app, one client's page scrolled to Progress: her weight trend over the past month, down from 67.4 to 66.1 kg, and a calendar of September showing which days she logged her workout and her diet."
-    >
-      <ScreenBody>
-        <SectionTitle>Progress</SectionTitle>
-        <Card className="p-[1.1em]">
-          <div className="flex items-baseline justify-between">
-            <p className="font-display text-[1.1em] font-bold text-app-heading">Weight trend</p>
-            <p className="font-display text-[1.5em] font-bold text-app-text">
-              66.1<span className="ml-[0.1em] text-[0.55em] font-medium text-app-muted">kg</span>
-            </p>
-          </div>
-          <div className="mt-[0.6em] grid grid-cols-4 rounded-[0.9em] border border-app-border bg-app-inset p-[0.25em] text-center text-[0.78em]">
-            {['1 week', '1 month', '3 months', '1 year'].map((range) => (
-              <span
-                key={range}
-                className={`rounded-[0.7em] py-[0.45em] ${range === '1 month' ? 'bg-app-primary font-semibold text-app-on-primary' : 'text-app-text'}`}
-              >
-                {range}
-              </span>
-            ))}
-          </div>
-          <svg viewBox="0 -6 100 76" className="mt-[0.5em] h-auto w-full">
-            {ticks.map((tick) => (
-              <g key={tick}>
-                <line x1="12" x2="100" y1={y(tick)} y2={y(tick)} stroke="rgba(24, 59, 50, 0.10)" strokeWidth="0.5" />
-                <text x="8" y={y(tick) + 1.6} textAnchor="end" fontSize="3.6" fill="#5E6963">
-                  {tick}
-                </text>
-              </g>
-            ))}
-            <polyline points={points} fill="none" stroke="#46625B" strokeWidth="1.3" strokeLinejoin="round" strokeLinecap="round" />
-            {weights.map((kg, index) => (
-              <circle key={index} cx={x(index)} cy={y(kg)} r="1.5" fill="#46625B" />
-            ))}
-            {[
-              ['26 Aug', 12],
-              ['9 Sep', 55],
-              ['23 Sep', 98],
-            ].map(([label, at]) => (
-              <text key={label} x={at} y="69" textAnchor={at === 98 ? 'end' : at === 12 ? 'start' : 'middle'} fontSize="3.6" fill="#5E6963">
-                {label}
-              </text>
-            ))}
-          </svg>
-        </Card>
-
-        <Card className="mt-[0.8em] p-[1.1em]">
-          <div className="flex items-center justify-between">
-            <span className="flex h-[2.4em] w-[2.4em] items-center justify-center rounded-full border border-app-border">
-              <Chevron direction="left" className="text-app-text" />
-            </span>
-            <p className="font-display text-[1.1em] font-bold text-app-heading">September 2026</p>
-            <span className="flex h-[2.4em] w-[2.4em] items-center justify-center rounded-full border border-app-border opacity-40">
-              <Chevron />
-            </span>
-          </div>
-          <p className="mt-[0.6em] text-[0.8em] text-app-secondary">19 of 25 training days logged</p>
-          <div className="mt-[0.3em] flex justify-end gap-[0.9em] text-[0.75em] text-app-secondary">
-            <span className="flex items-center gap-[0.35em]">
-              <i className="inline-block h-[0.6em] w-[0.6em] rounded-full bg-app-chart-bar" />
-              Workout
-            </span>
-            <span className="flex items-center gap-[0.35em]">
-              <i className="inline-block h-[0.6em] w-[0.6em] rounded-full bg-app-chart-diet" />
-              Diet
-            </span>
-          </div>
-          <div className="mt-[0.5em] grid grid-cols-7 gap-y-[0.35em] text-center text-[0.72em] text-app-secondary">
-            {['S', 'M', 'T', 'W', 'T', 'F', 'S'].map((weekday, index) => (
-              <span key={index}>{weekday}</span>
-            ))}
-            {Array.from({ length: firstWeekday }, (_, index) => (
-              <span key={`blank-${index}`} />
-            ))}
-            {month.map((day, index) => (
-              <span key={index} className="flex flex-col items-center gap-[0.1em]">
-                <DayRings day={day} />
-                <span className="text-app-text">{index + 1}</span>
-              </span>
-            ))}
-          </div>
-        </Card>
-      </ScreenBody>
-      <TabBar app="coach" active="Clients" />
-    </PhoneFrame>
-  );
-}
-
-/** One calendar day, as MonthlyActivityCalendar draws it: workout ring outside, diet inside. */
-function DayRings({ day }: { day: [number, number] | null }) {
-  if (!day) {
-    return (
-      <span className="flex h-[1.9em] w-[1.9em] items-center justify-center">
-        <span className="h-[0.15em] w-[0.9em] rounded-full bg-app-chart-empty" />
-      </span>
-    );
-  }
-  const ring = (r: number, share: number, color: string) => {
-    const circumference = 2 * Math.PI * r;
-    return (
-      <>
-        <circle cx="14" cy="14" r={r} fill="none" stroke="#E8EBEA" strokeWidth="2" />
-        {share > 0 ? (
-          <circle
-            cx="14"
-            cy="14"
-            r={r}
-            fill="none"
-            stroke={color}
-            strokeWidth="2.5"
-            strokeLinecap="round"
-            strokeDasharray={`${circumference * share} ${circumference}`}
-            transform="rotate(-90 14 14)"
-          />
-        ) : null}
-      </>
-    );
-  };
-  return (
-    <svg viewBox="0 0 28 28" className="h-[1.9em] w-[1.9em]">
-      {ring(9, day[0], '#46625B')}
-      {ring(6, day[1], '#C96F4A')}
-    </svg>
   );
 }
 
@@ -354,6 +74,7 @@ function PlanCard({
   chips,
   done,
   percent,
+  kcal,
 }: {
   kind: 'Workout' | 'Diet';
   day: string;
@@ -362,6 +83,8 @@ function PlanCard({
   chips: string[];
   done: string;
   percent: number;
+  /** Calories eaten, when the plan has numbers: adds the macro ring. */
+  kcal?: string;
 }) {
   const isDiet = kind === 'Diet';
   return (
@@ -397,12 +120,55 @@ function PlanCard({
           <Chip key={chip}>{chip}</Chip>
         ))}
       </div>
-      <div className="mb-[0.35em] mt-[0.75em] flex justify-between text-[0.8em] text-app-secondary">
-        <span>{done}</span>
-        <span>{percent}%</span>
+      <div className="mt-[0.75em] flex items-center gap-[0.9em]">
+        <div className="min-w-0 flex-1">
+          <div className="mb-[0.35em] flex justify-between text-[0.8em] text-app-secondary">
+            <span>{done}</span>
+            <span>{percent}%</span>
+          </div>
+          <Progress percent={percent} color={isDiet ? 'bg-app-chart-diet' : 'bg-app-chart-bar'} />
+        </div>
+        {kcal ? <MacroRing value={kcal} label="kcal" size="3.9em" /> : null}
       </div>
-      <Progress percent={percent} color={isDiet ? 'bg-app-chart-diet' : 'bg-app-chart-bar'} />
     </Card>
+  );
+}
+
+/** Today's macros eaten of planned: protein outside, then carbs, then fat. */
+const macros = [
+  { key: 'protein', eaten: 44, planned: 96, stroke: '#C96F4A', dot: 'bg-app-chart-diet' },
+  { key: 'carbs', eaten: 104, planned: 225, stroke: '#46625B', dot: 'bg-app-chart-bar' },
+  { key: 'fat', eaten: 25, planned: 57, stroke: '#5E6963', dot: 'bg-app-muted' },
+];
+
+function MacroRing({ value, label, size }: { value: string; label: string; size: string }) {
+  return (
+    <span className="relative flex shrink-0 items-center justify-center" style={{ width: size, height: size }}>
+      <svg viewBox="0 0 56 56" className="absolute inset-0 h-full w-full">
+        {macros.map((macro, index) => {
+          const radius = 26 - index * 4;
+          const circumference = 2 * Math.PI * radius;
+          return (
+            <g key={macro.key} fill="none" strokeWidth="2.5">
+              <circle cx="28" cy="28" r={radius} stroke="#E8EBEA" />
+              <circle
+                cx="28"
+                cy="28"
+                r={radius}
+                stroke={macro.stroke}
+                strokeLinecap="round"
+                strokeDasharray={`${(circumference * macro.eaten) / macro.planned} ${circumference}`}
+                transform="rotate(-90 28 28)"
+              />
+            </g>
+          );
+        })}
+      </svg>
+      <span className="text-center leading-tight">
+        <span className="block text-[0.75em] font-bold text-app-heading">{value}</span>
+        <span className="block text-[0.58em] text-app-muted">{label}</span>
+      </span>
+    </span>
   );
 }
 
@@ -445,6 +211,7 @@ export function ClientTodayScreen({ className }: ScreenProps) {
             chips={['1,800 kcal', '4 meals']}
             done="2 of 4 meals done today"
             percent={50}
+            kcal="820"
           />
           <Card className="p-[1.1em]">
             <p className="font-display text-[1.1em] font-bold text-app-heading">Today&apos;s update</p>
@@ -460,14 +227,14 @@ export function ClientTodayScreen({ className }: ScreenProps) {
 /** Client app → today's workout: each exercise's sets to tick, with a note per set. */
 export function ClientWorkoutScreen({ className }: ScreenProps) {
   const exercises = [
-    { name: 'Flat bench press', note: 'Warm-up set first', reps: '8', rest: '120s', done: 4, sets: 4 },
-    { name: 'Incline dumbbell press', note: 'Slow on the way down', reps: '12', rest: '60s', done: 2, sets: 3 },
+    { name: 'Flat bench press', note: 'Warm-up set first', reps: '8', rest: '120s', lifted: ['40 kg × 8', '42.5 kg × 8', '42.5 kg × 8', '42.5 kg × 7'], sets: 4 },
+    { name: 'Incline dumbbell press', note: 'Slow on the way down', reps: '12', rest: '60s', lifted: ['14 kg × 12', '14 kg × 11'], sets: 3 },
   ];
 
   return (
     <PhoneFrame
       className={className}
-      label="CoachFolio client app, today's workout: Push, with 6 of 16 sets checked. Flat bench press has all 4 sets ticked off and Incline dumbbell press 2 of 3, each set showing reps and rest, with a button to leave the coach a comment."
+      label="CoachFolio client app, today's workout: Push, with 6 of 16 sets checked. Flat bench press has all 4 sets ticked off and Incline dumbbell press 2 of 3, each finished set showing the weight and reps lifted, with a button to leave the coach a comment."
     >
       <ScreenBody>
         <DetailHeader title="Workout" subtitle="Push / pull / legs" />
@@ -481,7 +248,7 @@ export function ClientWorkoutScreen({ className }: ScreenProps) {
           <p className="mb-[0.35em] mt-[0.3em] text-[0.8em] text-app-secondary">6 of 16 sets checked</p>
           <Progress percent={38} color="bg-app-chart-bar" />
           <p className="mt-[0.6em] text-[0.82em] leading-snug text-app-secondary">
-            Tap a set to leave your coach a comment about it.
+            Tap a set to log the weight and reps, or to leave your coach a comment.
           </p>
         </Card>
 
@@ -494,30 +261,23 @@ export function ClientWorkoutScreen({ className }: ScreenProps) {
                   <p className="text-[0.82em] text-app-secondary">{exercise.note}</p>
                 </div>
                 <Chip>
-                  {exercise.done}/{exercise.sets}
+                  {exercise.lifted.length}/{exercise.sets}
                 </Chip>
               </div>
               <Inset className="mt-[0.6em] flex flex-col gap-[0.4em]">
                 {Array.from({ length: exercise.sets }, (_, index) => {
-                  const isDone = index < exercise.done;
+                  const lifted = exercise.lifted[index];
+                  const isDone = Boolean(lifted);
                   return (
                     <Row key={index} className="flex items-center gap-[0.7em] px-[0.7em] py-[0.5em]">
-                      <span
-                        className={`flex h-[1.5em] w-[1.5em] shrink-0 items-center justify-center rounded-full border-2 ${
-                          isDone ? 'border-app-primary bg-app-primary text-app-on-primary' : 'border-app-border-strong'
-                        }`}
-                      >
-                        {isDone ? (
-                          <svg viewBox="0 0 12 12" className="h-[0.8em] w-[0.8em]" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round">
-                            <path d="M2.5 6.2l2.2 2.2 4.8-5" />
-                          </svg>
-                        ) : null}
-                      </span>
+                      <Tick isDone={isDone} />
                       <span className="min-w-0 flex-1 leading-tight">
-                        <span className="block text-[0.85em] font-semibold text-app-text">
+                        <span className={`block text-[0.85em] font-semibold ${isDone ? 'text-app-muted line-through' : 'text-app-text'}`}>
                           Set {index + 1} · {exercise.reps} reps
                         </span>
-                        <span className="block text-[0.78em] text-app-secondary">Rest {exercise.rest}</span>
+                        <span className={`block text-[0.78em] ${isDone ? 'text-app-text' : 'text-app-secondary'}`}>
+                          {lifted ? `Lifted ${lifted}` : `Rest ${exercise.rest}`}
+                        </span>
                       </span>
                       <svg viewBox="0 0 24 24" className="h-[1.1em] w-[1.1em] shrink-0 text-app-secondary" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round">
                         <path d="M4 4h16v12H9l-5 4z" />
@@ -533,5 +293,85 @@ export function ClientWorkoutScreen({ className }: ScreenProps) {
       </ScreenBody>
       <TabBar app="client" active="Home" />
     </PhoneFrame>
+  );
+}
+
+/** Client app → today's diet: macros eaten of planned, then the meals to tick. */
+export function ClientDietScreen({ className }: ScreenProps) {
+  const meals = [
+    { name: 'Poha with peanuts, curd', done: true },
+    { name: 'Dal, 2 roti, sabzi, salad', done: true },
+    { name: 'Roasted chana, fruit', done: false },
+    { name: 'Paneer bhurji, 2 roti', done: false },
+  ];
+
+  return (
+    <PhoneFrame
+      className={className}
+      label="CoachFolio client app, today's diet: 2 of 4 meals done, 820 of 1,800 kcal eaten, with protein, carbs and fat eaten of planned, then the four meals to tick off, each with a photo button."
+    >
+      <ScreenBody>
+        <DetailHeader title="Diet" subtitle="Home-style veg" />
+
+        <Card className="mt-[0.9em] p-[1.1em]">
+          <div className="flex flex-wrap gap-[0.35em]">
+            <Chip tone="warm">Diet · Day 3 of 7</Chip>
+            <Chip>1,800 kcal</Chip>
+          </div>
+          <p className="mt-[0.6em] font-display text-[1.1em] font-bold text-app-heading">Training day</p>
+          <p className="mb-[0.35em] mt-[0.3em] text-[0.8em] text-app-secondary">2 of 4 meals done</p>
+          <Progress percent={50} color="bg-app-chart-diet" />
+          <div className="mt-[1em] flex justify-center">
+            <MacroRing value="820" label="of 1,800 kcal" size="7.6em" />
+          </div>
+          <div className="mt-[0.8em] flex justify-between gap-[0.4em] px-[0.2em]">
+            {macros.map((macro) => (
+              <span key={macro.key} className="text-center">
+                <span className="flex items-center justify-center gap-[0.3em] text-[0.95em] font-semibold">
+                  <i className={`inline-block h-[0.55em] w-[0.55em] rounded-full ${macro.dot}`} />
+                  {macro.eaten}
+                </span>
+                <span className="block text-[0.74em] text-app-secondary">
+                  / {macro.planned} g {macro.key}
+                </span>
+              </span>
+            ))}
+          </div>
+        </Card>
+
+        <Card className="mt-[0.8em] p-[1.1em]">
+          <p className="font-display text-[1.1em] font-bold text-app-heading">Meals</p>
+          <Inset className="mt-[0.6em] flex flex-col gap-[0.4em]">
+            {meals.map((meal) => (
+              <Row key={meal.name} className="flex items-center gap-[0.7em] px-[0.7em] py-[0.55em]">
+                <Tick isDone={meal.done} />
+                <span className={`min-w-0 flex-1 text-[0.85em] font-semibold leading-tight ${meal.done ? 'text-app-muted line-through' : 'text-app-text'}`}>
+                  {meal.name}
+                </span>
+                <span className="rounded-[0.8em] border border-app-border px-[0.7em] py-[0.35em] text-[0.78em] font-medium">Photo</span>
+              </Row>
+            ))}
+          </Inset>
+        </Card>
+      </ScreenBody>
+      <TabBar app="client" active="Home" />
+    </PhoneFrame>
+  );
+}
+
+/** The round checkbox on a set or a meal. */
+function Tick({ isDone }: { isDone: boolean }) {
+  return (
+    <span
+      className={`flex h-[1.5em] w-[1.5em] shrink-0 items-center justify-center rounded-full border-2 ${
+        isDone ? 'border-app-primary bg-app-primary text-app-on-primary' : 'border-app-border-strong'
+      }`}
+    >
+      {isDone ? (
+        <svg viewBox="0 0 12 12" className="h-[0.8em] w-[0.8em]" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round">
+          <path d="M2.5 6.2l2.2 2.2 4.8-5" />
+        </svg>
+      ) : null}
+    </span>
   );
 }

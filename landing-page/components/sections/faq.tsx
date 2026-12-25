@@ -3,31 +3,31 @@ import { Container, SectionHeading } from '@/components/ui';
 const faqs = [
   {
     q: 'What is CoachFolio?',
-    a: 'A pair of mobile apps for online fitness coaching. Coaches use one to manage clients, build and assign workout and diet plans, and review check-ins and progress. Clients use the other to see what today’s plan asks of them, tick it off, and log their progress.',
+    a: 'A pair of apps for online fitness coaching. Coaches use one to manage clients, assign workout and diet plans, review check-ins and keep track of fees. Clients use the other to follow the day’s plan and log what they did.',
   },
   {
-    q: 'Who is it for?',
-    a: 'Online fitness coaches in India who currently run their coaching through WhatsApp, spreadsheets, forms and PDFs, and for the clients they coach.',
+    q: 'Is there an Android or iPhone app?',
+    a: 'Not in the app stores yet. Until then, the coach app and the client app both run in your browser, on a phone or a computer, and you sign in with the same account.',
   },
   {
-    q: 'How do coaches and clients use it together?',
-    a: 'The coach invites a client by email (or accepts a request the client sent from Explore) and assigns a workout and a diet plan. Each day the client sees that day of the plan and checks off what they did. The coach sees those check-ins alongside weight and photos, and adjusts the plan when it needs to change.',
+    q: 'Can any coach sign up?',
+    a: 'Any coach aged 18 or over can create an account. We review each new coach account before it can invite clients or assign plans, and you can fill in your profile while you wait. Clients must be 18 or over too.',
   },
   {
-    q: 'Is CoachFolio available yet?',
-    a: 'Not yet. CoachFolio is being prepared for Android and iPhone, and it isn’t in the app stores today. Joining early access is how you hear first when it is.',
+    q: 'How do coaches and clients connect?',
+    a: 'The coach invites a client by email, or accepts a request the client sent from Explore, then assigns a workout and a diet plan. From then on the client sees each day of the plan, and the coach sees what they logged.',
   },
   {
-    q: 'What happens after I join early access?',
-    a: 'We save your email and which phone you use. When the app is ready for your phone, we email you. That’s all we use it for: no newsletters. Joining is free.',
-  },
-  {
-    q: 'Does CoachFolio replace my coach or give medical advice?',
-    a: 'No. Every plan in CoachFolio is written by your coach, and the app doesn’t give medical, diet or training advice of its own. If you have a health condition, speak to a doctor before starting a new programme.',
+    q: 'How do fees work?',
+    a: 'The coach sets a fee for each subscription period and adds their own UPI ID. The client pays the coach directly, marks it as paid in the app, and the coach confirms it. CoachFolio keeps the record and never handles the money.',
   },
   {
     q: 'I don’t have a coach yet. Can I still use it?',
     a: 'Plans in CoachFolio come from a coach, so you’ll need one to follow a plan. The client app’s Explore tab lists coaches who have chosen to be found, and you can send a request to any of them.',
+  },
+  {
+    q: 'Does CoachFolio replace my coach or give medical advice?',
+    a: 'No. Every plan you follow is chosen by your coach, and the app doesn’t give medical, diet or training advice of its own. If you have a health condition, speak to a doctor before starting a new programme.',
   },
   {
     q: 'Do I have to stop using WhatsApp?',
@@ -37,22 +37,20 @@ const faqs = [
 
 export function FaqSection() {
   return (
-    <section id="faq" aria-labelledby="faq-title" className="py-16 sm:py-24">
-      <Container className="grid gap-12 lg:grid-cols-[1fr_1.6fr] lg:gap-16">
-        <SectionHeading id="faq-title" eyebrow="FAQ" title="Questions, answered plainly." />
+    <section id="faq" aria-labelledby="faq-title" className="py-20 sm:py-28">
+      <Container className="grid gap-8 lg:grid-cols-[1fr_1.8fr] lg:gap-16">
+        <SectionHeading id="faq-title" title="Questions" />
 
-        <div className="divide-y divide-forest/10 border-y border-forest/10">
+        <div className="divide-y divide-forest/15 border-y border-forest/15">
           {faqs.map((faq) => (
-            <details key={faq.q} className="faq-item group">
+            <details key={faq.q} className="faq-item">
               <summary className="flex cursor-pointer items-center justify-between gap-6 py-5 font-display text-lg font-bold text-forest">
                 {faq.q}
-                <span className="faq-icon flex h-8 w-8 shrink-0 items-center justify-center rounded-full bg-sage text-forest" aria-hidden="true">
-                  <svg width="14" height="14" viewBox="0 0 14 14">
-                    <path d="M7 1v12M1 7h12" stroke="currentColor" strokeWidth="2" strokeLinecap="round" />
-                  </svg>
-                </span>
+                <svg width="16" height="16" viewBox="0 0 14 14" aria-hidden="true" className="faq-icon mr-1 shrink-0">
+                  <path d="M7 1v12M1 7h12" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" />
+                </svg>
               </summary>
-              <p className="max-w-2xl pb-6 pr-12 text-base leading-7 text-charcoal/85">{faq.a}</p>
+              <p className="text-pretty max-w-2xl pb-6 pr-10 text-base leading-7 text-charcoal/85">{faq.a}</p>
             </details>
           ))}
         </div>
