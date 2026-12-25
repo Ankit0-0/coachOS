@@ -24,6 +24,12 @@ function positiveInt(value: string | undefined, fallback: number): number {
 
 export const env = {
   databaseUrl: required("DATABASE_URL"),
+  /**
+   * Optional. PEM text of the CA that signed the database's certificate (Aiven:
+   * service → Overview → "CA certificate"); a literal "\n" is read as a newline.
+   * Set, the certificate is fully verified. Unset, DATABASE_URL's sslmode decides.
+   */
+  databaseCaCert: process.env.DATABASE_CA_CERT?.replace(/\\n/g, "\n").trim() || undefined,
   jwtSecret: required("JWT_SECRET"),
   jwtExpiresIn: process.env.JWT_EXPIRES_IN ?? "7d",
   googleClientId: process.env.GOOGLE_CLIENT_ID?.split(",")[0]?.trim(),
