@@ -40,6 +40,7 @@ export default {
           neutral: '#EFEDE6',
           'neutral-text': '#4F5552',
           badge: '#A2502E',
+          danger: '#B3362C',
           'chart-bar': '#46625B',
           'chart-empty': '#E8EBEA',
           'chart-diet': '#C96F4A',
