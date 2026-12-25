@@ -26,6 +26,7 @@ These are read at build time, so changing one needs a redeploy.
 | `EXPO_PUBLIC_SENTRY_DSN` | That app's Sentry DSN. Web reports JS errors only. |
 | `EXPO_PUBLIC_SENTRY_ENVIRONMENT` | `production` |
 | `EXPO_PUBLIC_GOOGLE_CLIENT_ID` | The Google **web** client ID. Unset hides the Google button. |
+| `EXPO_PUBLIC_APPLE_SERVICE_ID` | The Apple **Services ID** from section 5. Unset hides the Apple button. |
 | `EXPO_PUBLIC_WEBSITE_URL` | `https://coachfolio.in`, for the privacy and terms links. |
 
 ## 3. Backend (Render → Environment)
@@ -38,9 +39,33 @@ and host, no trailing slash.
 
 Add each app's origin, e.g. `https://coach.example.com`, to both
 **Authorized JavaScript origins** and **Authorized redirect URIs**. The
-sign-in popup returns to the bare origin, with no path.
+sign-in popup returns to the bare origin, with no path and no trailing slash.
+For the sites as they are now:
 
-## 5. S3 bucket CORS
+- `https://coachos-web-coach.onrender.com`
+- `https://coachos-web-client.onrender.com`
+
+A missing one shows `redirect_uri_mismatch` in Google's popup. Moving a site
+to a new domain needs its new origin added here first.
+
+## 5. Sign in with Apple on the web
+
+In the Apple Developer portal, under Certificates, Identifiers & Profiles:
+
+1. Create one **Services ID** for both sites, e.g. `in.coachfolio.web`. It
+   can't be the same as a bundle ID.
+2. Enable *Sign in with Apple* on it and press Configure. Primary App ID:
+   `in.coachfolio.client`. Domains: each site's host. Return URLs: each
+   site's origin plus `/auth`, exactly:
+   - `https://coachos-web-coach.onrender.com/auth`
+   - `https://coachos-web-client.onrender.com/auth`
+3. On the backend, add the Services ID to `APPLE_BUNDLE_IDS`, after the two
+   bundle IDs. Without it Apple's tokens from the web are rejected (401).
+4. Set `EXPO_PUBLIC_APPLE_SERVICE_ID` on both static sites and redeploy them.
+
+Apple accepts https domains only, so this can't be tried on localhost.
+
+## 6. S3 bucket CORS
 
 Photos upload from the browser straight to S3 with a presigned URL, so the
 bucket's own CORS configuration must allow both origins too (`CLIENT_URL`

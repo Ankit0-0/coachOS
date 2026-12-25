@@ -28,6 +28,8 @@ export const appleSchema = z.object({
   role: role.optional(),
   /** Exchanged for a refresh token so account deletion can revoke Apple access. Older builds omit it. */
   authorizationCode: z.string().min(1).max(2048).optional(),
+  /** Web only: the redirect URI the code was issued for. Apple refuses the exchange without the same one. */
+  redirectUri: z.string().url().max(2048).optional(),
 });
 
 export const forgotPasswordSchema = z.object({

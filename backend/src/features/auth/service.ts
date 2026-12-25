@@ -186,6 +186,7 @@ export async function loginWithApple(input: {
   name?: string;
   role?: RegisterableRole;
   authorizationCode?: string;
+  redirectUri?: string;
 }) {
   if (env.appleBundleIds.length === 0) {
     getLogger().error("loginWithApple: rejected — APPLE_BUNDLE_IDS is not configured on the server");
@@ -216,14 +217,27 @@ export async function loginWithApple(input: {
     throw error;
   }
   if (input.authorizationCode && appleRevocationConfigured()) {
-    await storeAppleRefreshToken(signedIn.user.id, identity.sub, identity.audience, input.authorizationCode);
+    await storeAppleRefreshToken({
+      userId: signedIn.user.id,
+      providerAccountId: identity.sub,
+      clientId: identity.audience,
+      code: input.authorizationCode,
+      redirectUri: input.redirectUri,
+    });
   }
   return signedIn;
 }
 
 /** Keeps what account deletion needs to revoke Apple access. Never fails the sign-in. */
-async function storeAppleRefreshToken(userId: string, providerAccountId: string, clientId: string, code: string) {
-  const refreshToken = await exchangeAppleCode(code, clientId);
+async function storeAppleRefreshToken(input: {
+  userId: string;
+  providerAccountId: string;
+  clientId: string;
+  code: string;
+  redirectUri: string | undefined;
+}) {
+  const { userId, providerAccountId, clientId } = input;
+  const refreshToken = await exchangeAppleCode(input.code, clientId, input.redirectUri);
   if (!refreshToken) {
     getLogger().warn({ userId }, "loginWithApple: code exchange failed — Apple access can't be revoked on deletion");
     return;

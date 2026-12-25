@@ -11,8 +11,7 @@
  * where the request fails (lib/api.ts), which is where debugging should look.
  */
 
-export const CONNECTION_MESSAGE =
-  'Unable to reach the server. Check your connection and confirm the backend is running.';
+export const CONNECTION_MESSAGE = 'Couldn’t reach CoachFolio. Check your connection and try again.';
 
 export const GENERIC_MESSAGE = 'Something went wrong. Please try again.';
 

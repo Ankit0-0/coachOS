@@ -363,9 +363,10 @@ a launch step is done.
 - My coach: subscription, Pay with UPI, "I've paid", receipts, WhatsApp.
 - Explore coaches and send a request to join one.
 
-**Both apps:** weight trend over a range or month by month, push
-notifications and local reminders, light and dark themes, account
-deletion, Sentry, web builds. 18+ only: a checkbox on sign-up and an age
+**Both apps:** Google and Apple first on the welcome screen, then email
+(Apple on iOS and the web builds, not in the Android app). Weight trend over
+a range or month by month, push notifications and local reminders, light and
+dark themes, account deletion, Sentry, web builds. 18+ only: a checkbox on sign-up and an age
 confirmation screen for Google, Apple and older accounts. AI features
 (meal estimates, plan import) ask for consent first, the server refuses
 without it, and Profile has an AI toggle plus Privacy policy and Terms
@@ -403,6 +404,10 @@ a secret: see `docs/store-release.md` and `docs/web-apps-deploy.md`.
   Resend account owner.
 - Set up the Google OAuth clients for the `in.coachfolio.*` IDs, Firebase
   for Android push, and the EAS and Sentry variables.
+- Google sign-in on the two web apps fails with `redirect_uri_mismatch` until
+  their origins are added in Google Cloud. Apple sign-in on the web needs a
+  Services ID, on Render as `EXPO_PUBLIC_APPLE_SERVICE_ID` and in
+  `APPLE_BUNDLE_IDS`. Steps: `docs/web-apps-deploy.md` sections 4 and 5.
 - Create a Sign in with Apple key and set `APPLE_TEAM_ID`, `APPLE_KEY_ID`
   and `APPLE_PRIVATE_KEY` on Render, so account deletion revokes Apple.
 - Deploy the landing page and the two web apps. Have the privacy policy and

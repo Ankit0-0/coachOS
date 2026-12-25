@@ -1,6 +1,7 @@
 import { Platform } from 'react-native';
 
 import { contextForRequest, messageForStatus } from '@/lib/api-errors';
+import type { AppleCredential } from '@/lib/apple-web';
 import type { MacroBreakdownRow, MealMacrosRow, NutritionDay } from '@/lib/macros';
 import type { PaymentStatus } from '@/lib/payment';
 import { loadAccessToken } from '@/lib/token-storage';
@@ -142,19 +143,10 @@ export const authApi = {
     });
   },
 
-  /**
-   * `name` is Apple's one-time gift on the first sign-in; the token never carries it.
-   * `authorizationCode` lets the server revoke Apple access on account deletion.
-   */
-  signInWithApple(identityToken: string, name?: string, authorizationCode?: string): Promise<AuthPayload> {
+  signInWithApple(credential: AppleCredential): Promise<AuthPayload> {
     return apiRequest<AuthPayload>('/auth/apple', {
       method: 'POST',
-      body: {
-        identityToken,
-        role: 'CLIENT' as Role,
-        ...(name ? { name } : {}),
-        ...(authorizationCode ? { authorizationCode } : {}),
-      },
+      body: { ...credential, role: 'CLIENT' as Role },
       auth: false,
     });
   },

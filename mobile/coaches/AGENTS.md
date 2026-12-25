@@ -97,7 +97,7 @@ src/
   themes, the appearance provider, and the UI primitives in §8. Something
   both apps render goes there, exported from `packages/theme/src/index.ts`.
 - **Same-name files in `src/lib/` of both apps are copies.** These must stay
-  byte-identical: `age-gate.ts`, `api-errors.ts`, `async-task.ts`, `call.ts`, `confirm.ts`, `day-detail.ts`,
+  byte-identical: `age-gate.ts`, `api-errors.ts`, `apple-web.ts`, `async-task.ts`, `call.ts`, `confirm.ts`, `day-detail.ts`,
   `image-upload.ts`, `legal.ts`, `macros.ts`, `payment.ts`, `phone.ts`, `photo-viewer.ts`,
   `plan-units.ts`, `push-notifications.ts` (+ `.web.ts`), `reminders.ts`
   (+ `.web.ts`), `sentry.ts`, `sessions.ts`, `weight-range.ts`,
@@ -367,7 +367,9 @@ pnpm --filter <app> lint        # expo lint (not in CI; run it anyway)
   **public** in the bundle. NEVER put a secret in one. Build values live in
   each `eas.json` profile's `env`. Local values go in `.env` (copied from
   `.env.example`, never committed). A new variable goes in `.env.example`,
-  both `eas.json` profiles, and the PR's manual steps.
+  both `eas.json` profiles, and the PR's manual steps. One only the web
+  build reads (`EXPO_PUBLIC_APPLE_SERVICE_ID`) goes in
+  `docs/web-apps-deploy.md` instead of `eas.json`.
 - Permissions: declare only what a feature uses, with a specific purpose
   string in the plugin config in `app.json`. Store review rejects vague or
   unused permissions. Neither app asks for the camera or microphone. Photos

@@ -1,37 +1,44 @@
 import * as AppleAuthentication from 'expo-apple-authentication';
 import { useEffect, useState } from 'react';
-import { ActivityIndicator, Alert, Platform, StyleSheet, View } from 'react-native';
+import { ActivityIndicator, Platform, StyleSheet, View } from 'react-native';
 
+import type { SocialButtonProps } from '@/components/auth/social-sign-in';
 import { Radii } from '@/constants/theme';
 import { useAuth } from '@/contexts/auth';
 import { useAppearance, useTheme } from '@/hooks/use-theme';
+import { describeError } from '@/lib/api-errors';
+import type { AppleCredential } from '@/lib/apple-web';
 import { withPending } from '@/lib/async-task';
 
 /*
-  Sign in with Apple, iOS only. App Store rule 4.8: an app that offers Google
+  Sign in with Apple on iOS; the web build uses apple-sign-in-button.web.tsx.
+  App Store rule 4.8: an app that offers Google
   sign-in must also offer this. Apple's own button is required (its look is
   part of Apple's guidelines), so it is not a themed Button.
 */
 
 const BUTTON_HEIGHT = 48;
+const FAILED_MESSAGE = 'Apple sign-in didn’t go through. Please try again.';
 
-/** Apple sends the name to the app on the first sign-in only, and never in the token. */
-function fullNameOf(credential: AppleAuthentication.AppleAuthenticationCredential): string | undefined {
-  const parts = [credential.fullName?.givenName, credential.fullName?.familyName].filter(Boolean);
-  return parts.length > 0 ? parts.join(' ') : undefined;
+/** Raised by the native module, whose own message isn't written for people. */
+function isAppleError(error: unknown, code?: string): boolean {
+  const actual = error instanceof Error && 'code' in error ? String(error.code) : '';
+  return code ? actual === code : actual.startsWith('ERR_');
 }
 
-/** Lets the server revoke Apple access when the account is deleted. */
-function authorizationCodeOf(credential: AppleAuthentication.AppleAuthenticationCredential): string | undefined {
-  return credential.authorizationCode ?? undefined;
+/** What the server needs, or null when Apple returned no token. */
+function credentialFrom(credential: AppleAuthentication.AppleAuthenticationCredential): AppleCredential | null {
+  if (!credential.identityToken) return null;
+  const name = [credential.fullName?.givenName, credential.fullName?.familyName].filter(Boolean).join(' ');
+  return {
+    identityToken: credential.identityToken,
+    ...(name ? { name } : {}),
+    ...(credential.authorizationCode ? { authorizationCode: credential.authorizationCode } : {}),
+  };
 }
 
-export function AppleSignInButton() {
-  const theme = useTheme();
-  const { scheme } = useAppearance();
-  const { signInWithApple } = useAuth();
+export function useAppleSignInAvailable(): boolean {
   const [isAvailable, setIsAvailable] = useState(false);
-  const [busy, setBusy] = useState(false);
 
   useEffect(() => {
     if (Platform.OS !== 'ios') return;
@@ -46,31 +53,38 @@ export function AppleSignInButton() {
     };
   }, []);
 
-  if (!isAvailable) return null;
+  return isAvailable;
+}
 
-  const handlePress = () =>
-    withPending(setBusy, async () => {
+export function AppleSignInButton({ onError }: SocialButtonProps) {
+  const theme = useTheme();
+  const { scheme } = useAppearance();
+  const { signInWithApple } = useAuth();
+  const [busy, setBusy] = useState(false);
+
+  const handlePress = () => {
+    onError(null);
+    return withPending(setBusy, async () => {
       try {
-        const credential = await AppleAuthentication.signInAsync({
+        const response = await AppleAuthentication.signInAsync({
           requestedScopes: [
             AppleAuthentication.AppleAuthenticationScope.FULL_NAME,
             AppleAuthentication.AppleAuthenticationScope.EMAIL,
           ],
         });
-        if (!credential.identityToken) {
-          Alert.alert('Apple sign-in failed', 'Apple did not return an identity token. Please try again.');
+        const credential = credentialFrom(response);
+        if (!credential) {
+          onError(FAILED_MESSAGE);
           return;
         }
-        await signInWithApple(credential.identityToken, fullNameOf(credential), authorizationCodeOf(credential));
+        await signInWithApple(credential);
       } catch (error) {
         // Closing Apple's sheet is not an error.
-        if ((error as { code?: string })?.code === 'ERR_REQUEST_CANCELED') return;
-        Alert.alert(
-          'Apple sign-in failed',
-          error instanceof Error && error.message ? error.message : 'Something went wrong. Please try again.',
-        );
+        if (isAppleError(error, 'ERR_REQUEST_CANCELED')) return;
+        onError(isAppleError(error) ? FAILED_MESSAGE : describeError(error));
       }
     });
+  };
 
   if (busy) {
     return (

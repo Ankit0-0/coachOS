@@ -1,67 +1,82 @@
+import type { AuthSessionResult } from 'expo-auth-session';
 import { useIdTokenAuthRequest } from 'expo-auth-session/providers/google';
-import { useEffect, useState } from 'react';
+import { useState } from 'react';
 
 import { GoogleButtonFace } from '@/components/auth/google-button-face';
+import type { SocialButtonProps } from '@/components/auth/social-sign-in';
 import { useAuth } from '@/contexts/auth';
+import { describeError } from '@/lib/api-errors';
+import { withPending } from '@/lib/async-task';
 
 /*
   Web build only: Google's OAuth popup through expo-auth-session. iOS and
   Android use native Google Sign-In (google-sign-in-button.tsx). The popup
   hands its result back from the root layout (maybeCompleteAuthSession).
+  Google must list this site's origin as an authorised redirect URI, or the
+  popup shows redirect_uri_mismatch (docs/web-apps-deploy.md).
 */
 
 const WEB_CLIENT_ID = process.env.EXPO_PUBLIC_GOOGLE_CLIENT_ID?.trim() ?? '';
 
+const FAILED_MESSAGE = 'Google sign-in didn’t go through. Please try again.';
+const BLOCKED_MESSAGE = 'Your browser blocked the Google window. Allow pop-ups for this site and try again.';
+
+/** A store or live build without the setting has no Google button; a development build says what to add. */
+export const isGoogleSignInAvailable = Boolean(WEB_CLIENT_ID) || __DEV__;
+
 /** Nothing to forget on web: the session lives in the browser's Google cookie. */
 export async function signOutOfGoogle(): Promise<void> {}
 
-/** Alert is a no-op in React Native Web. */
-function showError(message: string) {
-  window.alert(`Google sign-in failed\n\n${message}`);
+/** The token, or what to say. Closing the popup, or refusing on Google's page, needs no words. */
+function readResult(result: AuthSessionResult): { idToken: string } | { message: string | null } {
+  if (result.type === 'success') {
+    const idToken = result.params.id_token;
+    return idToken ? { idToken } : { message: FAILED_MESSAGE };
+  }
+  if (result.type === 'error') return { message: result.params.error === 'access_denied' ? null : FAILED_MESSAGE };
+  return { message: null };
 }
 
-export function GoogleSignInButton() {
+export function GoogleSignInButton({ onError }: SocialButtonProps) {
   if (!WEB_CLIENT_ID) {
-    if (!__DEV__) return null;
     return (
       <GoogleButtonFace
-        onPress={() =>
-          window.alert(
-            "Google sign-in is not configured.\n\nAdd EXPO_PUBLIC_GOOGLE_CLIENT_ID to this app's .env and include it in the backend's GOOGLE_CLIENT_ID list.",
-          )
-        }
+        onPress={() => onError('Google sign-in isn’t set up. Add EXPO_PUBLIC_GOOGLE_CLIENT_ID to this app’s .env.')}
       />
     );
   }
-  return <GoogleWebButton />;
+  return <GoogleWebButton onError={onError} />;
 }
 
-function GoogleWebButton() {
+function GoogleWebButton({ onError }: SocialButtonProps) {
   const { signInWithGoogle } = useAuth();
   const [busy, setBusy] = useState(false);
   // useAuthRequest would ask for response_type=token, which carries no id_token.
-  const [request, response, promptAsync] = useIdTokenAuthRequest({ webClientId: WEB_CLIENT_ID, selectAccount: true });
+  const [request, , promptAsync] = useIdTokenAuthRequest({ webClientId: WEB_CLIENT_ID, selectAccount: true });
 
-  useEffect(() => {
-    if (!response) return;
-    if (response.type === 'success') {
-      // The implicit flow puts it in params; a code exchange puts it on authentication.
-      const idToken = response.params.id_token ?? response.authentication?.idToken;
-      if (!idToken) {
-        showError('Google did not return an identity token.');
+  const handlePress = () => {
+    onError(null);
+    void withPending(setBusy, async () => {
+      let result: AuthSessionResult;
+      try {
+        result = await promptAsync();
+      } catch {
+        // Thrown only when the window couldn't open.
+        onError(BLOCKED_MESSAGE);
         return;
       }
-      // Reacting to the OAuth redirect, an external event.
-      // eslint-disable-next-line react-hooks/set-state-in-effect
-      setBusy(true);
-      signInWithGoogle(idToken)
-        .catch((error: unknown) => showError(error instanceof Error ? error.message : 'Something went wrong. Please try again.'))
-        .finally(() => setBusy(false));
-    } else if (response.type === 'error') {
-      showError('Something went wrong while signing in with Google.');
-    }
-    // "dismiss" / "cancel" are someone closing the popup: nothing to say.
-  }, [response, signInWithGoogle]);
+      const outcome = readResult(result);
+      if (!('idToken' in outcome)) {
+        onError(outcome.message);
+        return;
+      }
+      try {
+        await signInWithGoogle(outcome.idToken);
+      } catch (error) {
+        onError(describeError(error));
+      }
+    });
+  };
 
-  return <GoogleButtonFace busy={busy} disabled={!request} onPress={() => void promptAsync()} />;
+  return <GoogleButtonFace busy={busy} disabled={!request} onPress={handlePress} />;
 }
