@@ -1,9 +1,11 @@
 import type * as GoogleSignInModule from '@react-native-google-signin/google-signin';
 import { useState } from 'react';
-import { Alert, Platform, TurboModuleRegistry } from 'react-native';
+import { Platform, TurboModuleRegistry } from 'react-native';
 
 import { GoogleButtonFace } from '@/components/auth/google-button-face';
+import type { SocialButtonProps } from '@/components/auth/social-sign-in';
 import { useAuth } from '@/contexts/auth';
+import { describeError } from '@/lib/api-errors';
 import { withPending } from '@/lib/async-task';
 
 /*
@@ -38,6 +40,11 @@ function missingSetting(): string | null {
   return null;
 }
 
+const FAILED_MESSAGE = 'Google sign-in didn’t go through. Please try again.';
+
+/** A store build without the setting simply has no Google button; a development build says what to add. */
+export const isGoogleSignInAvailable = __DEV__ || (google !== null && missingSetting() === null);
+
 let isConfigured = false;
 function configureOnce(GoogleSignin: typeof GoogleSignInModule.GoogleSignin) {
   if (isConfigured) return;
@@ -55,41 +62,29 @@ export async function signOutOfGoogle(): Promise<void> {
   }
 }
 
-export function GoogleSignInButton() {
+export function GoogleSignInButton({ onError }: SocialButtonProps) {
   const { signInWithGoogle } = useAuth();
   const [busy, setBusy] = useState(false);
   const missing = missingSetting();
 
   if (!google) {
-    if (!__DEV__) return null;
     return (
       <GoogleButtonFace
-        onPress={() =>
-          Alert.alert('Google sign-in needs its own build', 'Expo Go does not include Google sign-in. Try it in a build from EAS.')
-        }
+        onPress={() => onError('Expo Go doesn’t include Google sign-in. Try it in a build from EAS.')}
       />
     );
   }
 
   if (missing) {
-    // A store build without the setting simply has no Google button; a
-    // development build says what to add.
-    if (!__DEV__) return null;
     return (
-      <GoogleButtonFace
-        onPress={() =>
-          Alert.alert(
-            'Google sign-in is not configured',
-            `Add ${missing} to this app's .env and include the client ID in the backend's GOOGLE_CLIENT_ID list.`,
-          )
-        }
-      />
+      <GoogleButtonFace onPress={() => onError(`Google sign-in isn’t set up. Add ${missing} to this app’s .env.`)} />
     );
   }
 
   const { GoogleSignin, isErrorWithCode, isSuccessResponse, statusCodes } = google;
 
   const handlePress = () => {
+    onError(null);
     configureOnce(GoogleSignin);
     return withPending(setBusy, async () => {
       try {
@@ -98,7 +93,7 @@ export function GoogleSignInButton() {
         if (!isSuccessResponse(response)) return; // They closed the account picker.
         const idToken = response.data.idToken;
         if (!idToken) {
-          Alert.alert('Google sign-in failed', 'Google did not return an identity token. Please try again.');
+          onError(FAILED_MESSAGE);
           return;
         }
         await signInWithGoogle(idToken);
@@ -106,14 +101,14 @@ export function GoogleSignInButton() {
         if (isErrorWithCode(error)) {
           if (error.code === statusCodes.SIGN_IN_CANCELLED || error.code === statusCodes.IN_PROGRESS) return;
           if (error.code === statusCodes.PLAY_SERVICES_NOT_AVAILABLE) {
-            Alert.alert('Google sign-in unavailable', 'Google Play services is missing or out of date on this device.');
+            onError('Google Play services is missing or out of date on this device.');
             return;
           }
+          // Google's own message (DEVELOPER_ERROR and the like) isn't written for people.
+          onError(FAILED_MESSAGE);
+          return;
         }
-        Alert.alert(
-          'Google sign-in failed',
-          error instanceof Error && error.message ? error.message : 'Something went wrong. Please try again.',
-        );
+        onError(describeError(error));
       }
     });
   };

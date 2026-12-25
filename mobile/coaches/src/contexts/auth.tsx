@@ -9,6 +9,7 @@ import React, {
 
 import { signOutOfGoogle } from '@/components/auth/google-sign-in-button';
 import { accountApi, ApiError, authApi, fetchCurrentUser, type AuthPayload, type AuthUser } from '@/lib/api';
+import type { AppleCredential } from '@/lib/apple-web';
 import { withPending } from '@/lib/async-task';
 import { unregisterPushNotifications } from '@/lib/push-notifications';
 import { cancelAllReminders } from '@/lib/reminders';
@@ -22,7 +23,7 @@ export interface AuthContextType {
   /** `ageConfirmed` is the sign-up checkbox, which the screen requires. */
   signUp: (email: string, password: string, name: string, ageConfirmed: true) => Promise<void>;
   signInWithGoogle: (idToken: string) => Promise<void>;
-  signInWithApple: (identityToken: string, name?: string, authorizationCode?: string) => Promise<void>;
+  signInWithApple: (credential: AppleCredential) => Promise<void>;
   /** A `notice` is shown on the sign-in screen afterwards. */
   signOut: (notice?: string) => Promise<void>;
   /** Deletes the account and all of its data on the server, then signs out. */
@@ -124,8 +125,8 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
   );
 
   const signInWithApple = useCallback(
-    async (identityToken: string, name?: string, authorizationCode?: string) => {
-      await acceptSession(await authApi.signInWithApple(identityToken, name, authorizationCode));
+    async (credential: AppleCredential) => {
+      await acceptSession(await authApi.signInWithApple(credential));
     },
     [acceptSession],
   );

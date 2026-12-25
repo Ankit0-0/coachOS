@@ -12,6 +12,8 @@ vi.mock("../src/utils/apple-identity.js", () => ({ verifyAppleIdentityToken: vi.
 const apple = vi.mocked(verifyAppleIdentityToken);
 
 const BUNDLE_ID = "in.coachfolio.client";
+const SERVICES_ID = "in.coachfolio.test-services-id";
+const WEB_REDIRECT_URI = "https://app.example.com/auth";
 const { privateKey, publicKey } = generateKeyPairSync("ec", { namedCurve: "P-256" });
 const PRIVATE_KEY_PEM = privateKey.export({ type: "pkcs8", format: "pem" }).toString();
 const original = { teamId: env.appleTeamId, keyId: env.appleKeyId, privateKey: env.applePrivateKey };
@@ -25,13 +27,13 @@ function configure(on: boolean) {
 const userIds: string[] = [];
 let counter = 0;
 
-async function signIn(authorizationCode?: string) {
+async function signIn(authorizationCode?: string, web?: { redirectUri: string }) {
   counter += 1;
   const sub = `revoke-sub-${Date.now()}-${counter}`;
-  apple.mockResolvedValueOnce({ sub, audience: BUNDLE_ID, email: `revoke-${Date.now()}-${counter}@vitest.local`, emailVerified: true });
+  apple.mockResolvedValueOnce({ sub, audience: web ? SERVICES_ID : BUNDLE_ID, email: `revoke-${Date.now()}-${counter}@vitest.local`, emailVerified: true });
   const res = await api
     .post("/v1/auth/apple")
-    .send({ identityToken: "token", ...(authorizationCode ? { authorizationCode } : {}) });
+    .send({ identityToken: "token", ...(authorizationCode ? { authorizationCode } : {}), ...web });
   expect(res.status).toBe(200);
   userIds.push(res.body.user.id as string);
   return { sub, userId: res.body.user.id as string, token: res.body.accessToken as string };
@@ -90,9 +92,30 @@ describe("Sign in with Apple token revocation", () => {
     expect(form.get("code")).toBe("auth-code-1");
     expect(form.get("grant_type")).toBe("authorization_code");
     expect(form.get("client_secret")).toBeTruthy();
+    expect(form.has("redirect_uri")).toBe(false);
 
     const account = await storedAccount(sub);
     expect(account).toMatchObject({ appleRefreshToken: "apple-refresh-1", appleClientId: BUNDLE_ID });
+  });
+
+  it("exchanges a web code with its redirect URI, and remembers the Services ID for revocation", async () => {
+    fetchSpy.mockResolvedValueOnce(Response.json({ refresh_token: "apple-refresh-web" }));
+
+    const { sub } = await signIn("auth-code-web", { redirectUri: WEB_REDIRECT_URI });
+
+    const form = formOf(fetchSpy.mock.calls[0]!);
+    expect(form.get("client_id")).toBe(SERVICES_ID);
+    expect(form.get("redirect_uri")).toBe(WEB_REDIRECT_URI);
+    expect(await storedAccount(sub)).toMatchObject({ appleRefreshToken: "apple-refresh-web", appleClientId: SERVICES_ID });
+  });
+
+  it("rejects a redirect URI that isn't a URL", async () => {
+    const res = await api
+      .post("/v1/auth/apple")
+      .send({ identityToken: "token", authorizationCode: "code", redirectUri: "not a url" });
+    expect(res.status).toBe(400);
+    expect(apple).not.toHaveBeenCalled();
+    expect(fetchSpy).not.toHaveBeenCalled();
   });
 
   it("never returns the stored token from a route", async () => {

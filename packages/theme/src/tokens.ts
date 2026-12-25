@@ -42,6 +42,12 @@ export const GoogleLogoColors = {
   red: '#EB4335',
 } as const;
 
+/** The two colours Apple allows on a Sign in with Apple button; never themed. */
+export const AppleButtonColors = {
+  black: '#000000',
+  white: '#FFFFFF',
+} as const;
+
 /** 4-based, with 12 and 20 steps between the original ones. */
 export const Spacing = {
   half: 2,

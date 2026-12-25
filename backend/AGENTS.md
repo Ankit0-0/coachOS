@@ -229,11 +229,13 @@ Fixed rules:
   without being asked.
 - Google and Apple tokens are verified server-side against
   `GOOGLE_CLIENT_ID` (a comma-separated list of audiences) and
-  `APPLE_BUNDLE_IDS`. Never trust a client-sent email or profile without
+  `APPLE_BUNDLE_IDS` (the two bundle IDs, plus the web apps' Services ID).
+  Never trust a client-sent email or profile without
   that verification.
 - Sign in with Apple: when the app sends an `authorizationCode` and
   `APPLE_TEAM_ID`, `APPLE_KEY_ID` and `APPLE_PRIVATE_KEY` are set, sign-in
-  exchanges it for a refresh token (`Account.appleRefreshToken`), and
+  exchanges it for a refresh token (`Account.appleRefreshToken`; a web code
+  also needs the `redirectUri` it was issued for), and
   account deletion revokes it (`utils/apple-tokens.ts`). Neither step ever
   fails the sign-in or the deletion. The token is a credential: never log
   it or return it from a route.

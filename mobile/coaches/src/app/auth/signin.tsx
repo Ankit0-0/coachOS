@@ -1,9 +1,9 @@
 import { useRouter } from 'expo-router';
-import { useState } from 'react';
-import { Pressable, StyleSheet, View } from 'react-native';
+import { useRef, useState } from 'react';
+import { Pressable, StyleSheet, View, type TextInput } from 'react-native';
 
-import { AppleSignInButton } from '@/components/auth/apple-sign-in-button';
-import { GoogleSignInButton } from '@/components/auth/google-sign-in-button';
+import { FormError } from '@/components/auth/form-error';
+import { SocialSignIn } from '@/components/auth/social-sign-in';
 import { LegalLinks } from '@/components/legal-links';
 import { ThemedText } from '@/components/themed-text';
 import { ThemedView } from '@/components/themed-view';
@@ -11,20 +11,18 @@ import { Chip } from '@/components/ui/pill';
 import { Button } from '@/components/ui/button';
 import { KeyboardForm } from '@/components/ui/keyboard-form';
 import { PasswordInput } from '@/components/ui/password-input';
-import { Radii, Spacing } from '@/constants/theme';
+import { Spacing } from '@/constants/theme';
 import { useAuth } from '@/contexts/auth';
-import { useTheme } from '@/hooks/use-theme';
 import { describeError } from '@/lib/api-errors';
 import { TextField } from '@coachos/theme';
 
 export default function SignInScreen() {
   const router = useRouter();
-  const theme = useTheme();
   const { signIn } = useAuth();
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
   const [isLoading, setIsLoading] = useState(false);
-  // Shown inline rather than via Alert, which is a no-op on React Native Web.
+  const passwordRef = useRef<TextInput>(null);
   const [formError, setFormError] = useState<string | null>(null);
 
   const handleSignIn = async () => {
@@ -73,6 +71,11 @@ export default function SignInScreen() {
                 keyboardType="email-address"
                 autoCapitalize="none"
                 autoCorrect={false}
+                autoComplete="email"
+                textContentType="emailAddress"
+                returnKeyType="next"
+                submitBehavior="submit"
+                onSubmitEditing={() => passwordRef.current?.focus()}
               />
             </View>
 
@@ -81,12 +84,15 @@ export default function SignInScreen() {
                 Password
               </ThemedText>
               <PasswordInput
+                ref={passwordRef}
                 placeholder="Your password"
                 value={password}
                 onChangeText={setPassword}
                 editable={!isLoading}
                 autoComplete="current-password"
                 textContentType="password"
+                returnKeyType="go"
+                onSubmitEditing={() => void handleSignIn()}
               />
             </View>
 
@@ -101,24 +107,11 @@ export default function SignInScreen() {
         </View>
 
         <View style={styles.actions}>
-          {formError ? (
-            <View style={[styles.errorBanner, { backgroundColor: theme.dangerSoft }]}>
-              <ThemedText type="small" themeColor="danger">
-                {formError}
-              </ThemedText>
-            </View>
-          ) : null}
+          <FormError message={formError} />
 
           <Button label="Sign in" onPress={handleSignIn} loading={isLoading} fullWidth />
 
-          <View style={styles.dividerRow}>
-            <View style={[styles.divider, { backgroundColor: theme.border }]} />
-            <ThemedText type="meta">or</ThemedText>
-            <View style={[styles.divider, { backgroundColor: theme.border }]} />
-          </View>
-
-          <AppleSignInButton />
-          <GoogleSignInButton />
+          <SocialSignIn emailIs="above" onError={setFormError} />
 
           <LegalLinks prefix="By continuing, you agree to our" />
 
@@ -167,19 +160,6 @@ const styles = StyleSheet.create({
   },
   actions: {
     gap: Spacing.three,
-  },
-  errorBanner: {
-    borderRadius: Radii.sm,
-    padding: Spacing.three,
-  },
-  dividerRow: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: Spacing.two,
-  },
-  divider: {
-    flex: 1,
-    height: StyleSheet.hairlineWidth,
   },
   prompt: {
     flexDirection: 'row',

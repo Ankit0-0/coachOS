@@ -101,6 +101,7 @@ authRouter.post("/apple", authRateLimit, async (request, response) => {
       ...(parsed.data.name === undefined ? {} : { name: parsed.data.name }),
       ...(parsed.data.role === undefined ? {} : { role: parsed.data.role }),
       ...(parsed.data.authorizationCode === undefined ? {} : { authorizationCode: parsed.data.authorizationCode }),
+      ...(parsed.data.redirectUri === undefined ? {} : { redirectUri: parsed.data.redirectUri }),
     };
     response.json({
       message: "Apple sign-in successful.",

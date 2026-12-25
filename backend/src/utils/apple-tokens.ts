@@ -34,14 +34,18 @@ async function postForm(url: string, fields: Record<string, string>): Promise<Re
   });
 }
 
-/** Trades a sign-in's authorization code for a refresh token; null on any failure. */
-export async function exchangeAppleCode(code: string, clientId: string): Promise<string | null> {
+/**
+ * Trades a sign-in's authorization code for a refresh token; null on any failure.
+ * `redirectUri` is for codes issued on the web; a native app's code has none.
+ */
+export async function exchangeAppleCode(code: string, clientId: string, redirectUri?: string): Promise<string | null> {
   try {
     const response = await postForm(TOKEN_URL, {
       client_id: clientId,
       client_secret: appleClientSecret(clientId),
       code,
       grant_type: "authorization_code",
+      ...(redirectUri ? { redirect_uri: redirectUri } : {}),
     });
     if (!response.ok) {
       getLogger().warn({ status: response.status }, "exchangeAppleCode: Apple refused the code");

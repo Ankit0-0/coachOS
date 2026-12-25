@@ -31,7 +31,7 @@ the stores are concerned:
 | `RESEND_API_KEY` | A Resend API key. |
 | `RESEND_FROM_EMAIL` | An address on a domain verified in Resend, e.g. `CoachFolio <no-reply@coachfolio.in>`. The default `onboarding@resend.dev` only delivers to the Resend account owner, so nobody else gets reset codes. |
 | `GOOGLE_CLIENT_ID` | The Google **web** client ID. (Native sign-in mints tokens for it.) Add the iOS client ID after a comma if you create one. |
-| `APPLE_BUNDLE_IDS` | `in.coachfolio.client,in.coachfolio.coach` |
+| `APPLE_BUNDLE_IDS` | `in.coachfolio.client,in.coachfolio.coach`, plus the Services ID once Apple sign-in is set up on the web (`docs/web-apps-deploy.md` section 5). |
 | `SENTRY_DSN` | The backend's Sentry DSN. |
 | `AWS_REGION`, `AWS_ACCESS_KEY_ID`, `AWS_SECRET_ACCESS_KEY`, `S3_BUCKET` | Needed for photo uploads. |
 

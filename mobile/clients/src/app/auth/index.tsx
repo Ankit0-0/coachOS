@@ -1,7 +1,11 @@
 import { Callout } from '@coachos/theme';
 import { useRouter } from 'expo-router';
-import { StyleSheet, View } from 'react-native';
+import { useState } from 'react';
+import { Pressable, StyleSheet, View } from 'react-native';
 
+import { FormError } from '@/components/auth/form-error';
+import { SocialSignIn } from '@/components/auth/social-sign-in';
+import { LegalLinks } from '@/components/legal-links';
 import { ThemedText } from '@/components/themed-text';
 import { ThemedView } from '@/components/themed-view';
 import { Button } from '@/components/ui/button';
@@ -14,9 +18,11 @@ export default function AuthScreen() {
   const router = useRouter();
   // Left by the last sign-out, e.g. "only for people 18 and over".
   const { notice, clearNotice } = useAuth();
+  const [error, setError] = useState<string | null>(null);
 
   const go = (path: '/auth/signin' | '/auth/signup') => {
     clearNotice();
+    setError(null);
     router.push(path);
   };
 
@@ -35,8 +41,21 @@ export default function AuthScreen() {
 
         <View style={styles.actions}>
           {notice ? <Callout>{notice}</Callout> : null}
-          <Button label="Sign in" onPress={() => go('/auth/signin')} fullWidth />
-          <Button label="Create an account" variant="secondary" onPress={() => go('/auth/signup')} fullWidth />
+          <FormError message={error} />
+
+          <SocialSignIn emailIs="below" onError={setError} />
+          <Button label="Sign up with email" onPress={() => go('/auth/signup')} fullWidth />
+
+          <View style={styles.prompt}>
+            <ThemedText type="small" themeColor="textSecondary">
+              Already have an account?
+            </ThemedText>
+            <Pressable accessibilityRole="button" onPress={() => go('/auth/signin')} hitSlop={12}>
+              <ThemedText type="linkPrimary">Sign in</ThemedText>
+            </Pressable>
+          </View>
+
+          <LegalLinks prefix="By continuing, you agree to our" />
         </View>
       </KeyboardForm>
     </ThemedView>
@@ -50,6 +69,7 @@ const styles = StyleSheet.create({
   container: {
     flexGrow: 1,
     justifyContent: 'space-between',
+    gap: Spacing.four,
     padding: Spacing.four,
     paddingTop: Spacing.six,
     paddingBottom: Spacing.five,
@@ -62,6 +82,13 @@ const styles = StyleSheet.create({
     marginTop: Spacing.one,
   },
   actions: {
-    gap: Spacing.two,
+    gap: Spacing.twoHalf,
+  },
+  prompt: {
+    flexDirection: 'row',
+    justifyContent: 'center',
+    alignItems: 'center',
+    gap: Spacing.one,
+    paddingVertical: Spacing.one,
   },
 });
