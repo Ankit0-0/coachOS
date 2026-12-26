@@ -3,6 +3,7 @@ import type { DietItem, Exercise, Prisma } from "@prisma/client";
 import { getLogger } from "../../config/logger.js";
 import { prisma } from "../../config/prisma.config.js";
 import { assertCoachApproved } from "../../utils/coach-approval.js";
+import { isUniqueViolation } from "../../utils/prisma-errors.js";
 import { isWorkoutContent, normalizePlanContent } from "../plan/content.js";
 import { deleteObject, getSignedReadUrl } from "../upload/service.js";
 import type {
@@ -151,10 +152,6 @@ async function deleteImage(key: string | null, context: string): Promise<void> {
     // A stray object costs pennies; failing the save would cost the admin their edit.
     getLogger().warn({ err: error, key }, `${context}: could not delete the replaced image`);
   }
-}
-
-function isUniqueViolation(error: unknown): boolean {
-  return typeof error === "object" && error !== null && (error as { code?: unknown }).code === "P2002";
 }
 
 /**

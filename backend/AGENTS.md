@@ -21,7 +21,8 @@ src/
   config/              env.ts (the only reader of process.env), logger.ts, http-logger.ts,
                        request-context.ts, redaction.ts, sentry.ts, prisma.config.ts (exports `prisma`),
                        database-ssl.ts (TLS settings from DATABASE_URL)
-  middleware/          auth.ts (requireAuth), role.ts (requireRole), rate-limit.ts
+  middleware/          auth.ts (requireAuth), role.ts (requireRole), rate-limit.ts,
+                       admin.ts (requireActiveAdmin, requireSuperAdmin)
   features/<name>/     routes.ts · schemas.ts · service.ts (+ feature-local helpers)
   utils/               cross-feature helpers: coach-access, coach-approval, calendar, weight,
                        http-error, jwt, password, push, mailer, email, reset-code, google/apple identity,
@@ -33,13 +34,10 @@ scripts/               seed.ts, seed-demo.ts, create-admin.ts, library-data.ts, 
 tests/                 *.test.ts + helpers.ts
 ```
 
-Features: `account`, `admin`, `auth`, `client`, `early-access`,
-`explore`, `invite`, `library`, `notification`, `plan`, `profile`,
-`session`, `subscription`, `tracking`, `upload`.
-Features: `account`, `admin`, `ai`, `auth`, `call`, `client`,
+Features: `account`, `admin`, `admin-access`, `ai`, `auth`, `client`,
 `early-access`, `explore`, `invite`, `library`, `notification`,
-`nutrition`, `plan`, `plan-import`, `profile`, `subscription`, `tracking`,
-`upload`.
+`nutrition`, `plan`, `plan-import`, `profile`, `session`, `subscription`,
+`tracking`, `upload`.
 
 `ai` is the model seam: call models only through `getAiProvider()`, never
 `fetch` a provider directly. AI consent: only three call sites may call
@@ -81,7 +79,9 @@ Every feature lives in `src/features/<name>/`, and the split is strict:
 
 Mount a new router in `src/router.ts` under a role-prefixed path:
 `/coach/…`, `/client/…`, `/admin/…`. Routers are exported in pairs when
-roles differ (`coachInviteRouter`, `clientInviteRouter`). `/`,
+roles differ (`coachInviteRouter`, `clientInviteRouter`). Every admin
+route must be mounted under `/admin`, below the `requireActiveAdmin` line in
+`src/router.ts`: that line is what stops a deactivated admin. `/`,
 `/heartbeat` and `/v1/health` are infrastructure probes. Never add real
 endpoints there.
 
@@ -151,14 +151,14 @@ or validation detail in the body. It goes to the log.
 | Status | Use for | Thrown codes that map here |
 |---|---|---|
 | 400 | Body or query failed Zod; input is well formed but invalid | `PERIOD_ENDED`, `INVALID_DATE_RANGE`, `CONTENT_TYPE_MISMATCH`, `INVALID_SESSION_TIME`, `WINDOW_TOO_WIDE` |
-| 401 | No token, bad token, wrong credentials | `INVALID_CREDENTIALS` (unknown email and wrong password alike), `INVALID_GOOGLE_TOKEN`, `INVALID_APPLE_TOKEN` |
+| 401 | No token, bad token, wrong credentials | `INVALID_CREDENTIALS` (unknown email and wrong password alike), `INVALID_GOOGLE_TOKEN`, `INVALID_APPLE_TOKEN`; a deactivated account (`ACCOUNT_DEACTIVATED`, `requireActiveAdmin`) |
 | 403 | Authenticated, but not allowed | wrong role (from `requireRole`), `FORBIDDEN`, `NOT_YOUR_CLIENT`, `FORBIDDEN_KEY`, `ADMIN_ACCOUNT`, `AI_CONSENT_REQUIRED` |
 | 404 | The resource doesn't exist | `*_NOT_FOUND` |
-| 409 | Conflicts with current state | `INVALID_STATUS`, `PLAN_IN_USE`, `PLAN_LIMIT_REACHED`, `NAME_TAKEN`, `INVITE_ALREADY_EXISTS`, `ASSIGNMENT_NOT_ACTIVE`, `NO_FEE`, `NOTHING_TO_PAY`, `SESSION_OVERLAP`, `SESSION_HAS_HISTORY` |
+| 409 | Conflicts with current state | `INVALID_STATUS`, `PLAN_IN_USE`, `PLAN_LIMIT_REACHED`, `NAME_TAKEN`, `INVITE_ALREADY_EXISTS`, `ASSIGNMENT_NOT_ACTIVE`, `NO_FEE`, `NOTHING_TO_PAY`, `SESSION_OVERLAP`, `SESSION_HAS_HISTORY`, `EMAIL_IN_USE`, `INVITE_EXISTS`, `SUPER_ADMIN_PROTECTED` |
 | 410 | Existed but can no longer be used | `INVITE_PERIOD_ENDED` |
 | 423 | The coach is not approved yet. Use the `COACH_NOT_APPROVED_STATUS` constant | `COACH_NOT_APPROVED` |
 | 429 | Rate limited (express-rate-limit sends it) | — |
-| 503 | A sign-in provider isn't configured on this server | `GOOGLE_NOT_CONFIGURED`, `APPLE_NOT_CONFIGURED` |
+| 503 | Something the route needs isn't configured on this server | `GOOGLE_NOT_CONFIGURED`, `APPLE_NOT_CONFIGURED`, `ADMIN_APP_URL_NOT_SET` |
 | 500 | Anything unexpected, logged at `error` | everything else |
 
 Reuse an existing code before inventing one. A new status meaning on an
@@ -219,7 +219,21 @@ Apply these in this order for any route that touches another person's data:
 
 Fixed rules:
 - `registerSchema` accepts only `COACH` and `CLIENT`. NEVER widen it. Admins
-  are created only by `scripts/create-admin.ts` (`pnpm admin:create`).
+  come from `scripts/create-admin.ts` (`pnpm admin:create`) or from accepting
+  a super admin's invite (`features/admin-access`), never from sign-up.
+- `isSuperAdmin` is a flag on `User`; the role stays `ADMIN`. Only
+  `create-admin.ts --super` grants it. NEVER read it from a request or a
+  token.
+- `/v1/admin/*` runs `requireAuth`, then `requireActiveAdmin`
+  (`middleware/admin.ts`), which checks role and `deactivatedAt` in the
+  database on every request and sets `request.admin`. `requireSuperAdmin`
+  goes on a router only super admins may use. Keep calling
+  `requireRole(…, "ADMIN")` in the handlers.
+- A deactivated account (`deactivatedAt`) can't sign in, reset its password,
+  restore a session or presign an upload. A new sign-in path, or a new route
+  outside `/admin` that admins use, needs the same check. Super admins can't
+  be deactivated through the API.
+- Never log an admin invite's token or link, in any environment.
 - Login answers the same 401 for an unknown email and a wrong password.
   Forgot-password answers the same for a known and an unknown address. Never
   add a response that reveals whether an account exists.
@@ -351,6 +365,9 @@ Fixed rules:
   setting it on Render.
 - Production-only warnings for missing optional settings go in
   `warnAboutProductionConfig()` in `server.ts`.
+- `ADMIN_APP_URL` is the admin website's address, used in admin invite links.
+  It defaults to the local dev server except in production, where inviting
+  answers 503 until it is set.
 - `CLIENT_URL` is the CORS allowlist (comma-separated exact origins). In
   development any `localhost` / `127.0.0.1` port is allowed automatically.
 - Database TLS is decided in `src/config/database-ssl.ts`, never by pg's

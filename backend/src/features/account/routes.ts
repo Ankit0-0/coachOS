@@ -37,7 +37,7 @@ accountRouter.delete("/", async (request: Request, response: Response) => {
   }
 });
 
-/** Mounted at /v1/me: the current user, or 401 if their account no longer exists. */
+/** Mounted at /v1/me: the current user, or 401 if their account is gone or deactivated. */
 export const meRouter: ReturnType<typeof Router> = Router();
 
 meRouter.get("/", requireAuth, async (request: Request, response: Response) => {
@@ -49,7 +49,7 @@ meRouter.get("/", requireAuth, async (request: Request, response: Response) => {
   try {
     const user = await getCurrentUser(userId);
     if (!user) {
-      getLogger().warn({ userId }, "GET /me: rejected — token is valid but the account no longer exists");
+      getLogger().warn({ userId }, "GET /me: rejected — token is valid but the account is gone or deactivated");
       sendError(response, 401);
       return;
     }

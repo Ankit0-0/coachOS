@@ -92,6 +92,7 @@ function warnAboutProductionConfig(): void {
       "RESEND_FROM_EMAIL uses Resend's shared resend.dev sender, which only delivers to the Resend account owner: verify a domain and set RESEND_FROM_EMAIL to an address on it",
     );
   }
+  if (!env.adminAppUrl) logger.error("ADMIN_APP_URL is not set: inviting an admin answers 503");
   if (env.googleClientAudiences.length === 0) logger.error("GOOGLE_CLIENT_ID is not set: Google sign-in answers 503");
   if (env.appleBundleIds.length === 0) logger.error("APPLE_BUNDLE_IDS is not set: Sign in with Apple answers 503");
   if (!env.appleTeamId || !env.appleKeyId || !env.applePrivateKey) {

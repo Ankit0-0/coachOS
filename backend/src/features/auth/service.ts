@@ -17,10 +17,17 @@ const RESET_CODE_TTL_MINUTES = 15;
 /** Failed guesses allowed against one token before it's burned. */
 const RESET_MAX_ATTEMPTS = 5;
 
-type PublicUser = Pick<User, "id" | "email" | "name" | "role"> & { ageConfirmed: boolean; aiConsent: boolean };
+type PublicUser = Pick<User, "id" | "email" | "name" | "role"> & {
+  ageConfirmed: boolean;
+  aiConsent: boolean;
+  /** Admins only; absent for coaches and clients. */
+  isSuperAdmin?: boolean;
+};
 
 /** What the apps get for the signed-in user, from sign-in and from GET /me alike. */
-export function publicUser(user: Pick<User, "id" | "email" | "name" | "role" | "ageConfirmedAt" | "aiConsentAt">): PublicUser {
+export function publicUser(
+  user: Pick<User, "id" | "email" | "name" | "role" | "ageConfirmedAt" | "aiConsentAt" | "isSuperAdmin">,
+): PublicUser {
   return {
     id: user.id,
     email: user.email,
@@ -28,10 +35,12 @@ export function publicUser(user: Pick<User, "id" | "email" | "name" | "role" | "
     role: user.role,
     ageConfirmed: user.ageConfirmedAt !== null,
     aiConsent: user.aiConsentAt !== null,
+    ...(user.role === "ADMIN" ? { isSuperAdmin: user.isSuperAdmin } : {}),
   };
 }
 
-function result(user: User) {
+/** What every successful sign-in returns. */
+export function signInResult(user: User) {
   return {
     user: publicUser(user),
     accessToken: createAccessToken({ sub: user.id, email: user.email, name: user.name, role: user.role }),
@@ -39,10 +48,10 @@ function result(user: User) {
 }
 
 /**
- * Deliberately narrower than Prisma's `Role`. Admins exist only as the result
- * of running scripts/create-admin.ts by hand; there is no code path from a
- * request body to an ADMIN account, and this type is what keeps it that way
- * even if the route schema is ever loosened by accident.
+ * Deliberately narrower than Prisma's `Role`. Admins come only from
+ * scripts/create-admin.ts or from accepting a super admin's invite
+ * (features/admin-access); no sign-up can ask for the role, and this type is
+ * what keeps it that way even if the route schema is ever loosened by accident.
  */
 export type RegisterableRole = Extract<Role, "COACH" | "CLIENT">;
 
@@ -74,7 +83,7 @@ export async function register(input: {
     },
   });
   getLogger().info({ userId: user.id, email, role: user.role }, "register: new user created");
-  return result(user);
+  return signInResult(user);
 }
 
 export async function login(input: { email: string; password: string }) {
@@ -92,8 +101,13 @@ export async function login(input: { email: string; password: string }) {
     getLogger().warn({ email, userId: user.id }, "login: rejected — password did not match");
     throw new Error("INVALID_CREDENTIALS");
   }
+  // After the password, so neither the answer nor its timing says the account is deactivated.
+  if (user.deactivatedAt) {
+    getLogger().warn({ userId: user.id }, "login: rejected — account is deactivated");
+    throw new Error("INVALID_CREDENTIALS");
+  }
   getLogger().info({ email, userId: user.id }, "login: successful");
-  return result(user);
+  return signInResult(user);
 }
 
 /**
@@ -113,7 +127,10 @@ async function signInWithProvider(input: {
     where: { provider_providerAccountId: { provider: input.provider, providerAccountId: input.providerAccountId } },
     include: { user: true },
   });
-  if (existingAccount) return result(existingAccount.user);
+  if (existingAccount) {
+    assertNotDeactivated(existingAccount.user);
+    return signInResult(existingAccount.user);
+  }
 
   if (!input.email) {
     // Apple sends the email only on the very first sign-in; without it and
@@ -125,6 +142,7 @@ async function signInWithProvider(input: {
   const email = normalizeEmail(input.email);
   const role = input.role ?? "CLIENT";
   const existingUser = await prisma.user.findUnique({ where: { email } });
+  if (existingUser) assertNotDeactivated(existingUser);
   const user = existingUser
     ? existingUser
     : await prisma.user.create({
@@ -145,7 +163,14 @@ async function signInWithProvider(input: {
   await prisma.account.create({
     data: { provider: input.provider, providerAccountId: input.providerAccountId, userId: user.id },
   });
-  return result(user);
+  return signInResult(user);
+}
+
+/** Answers like a token the provider rejected, which the routes map to 401. */
+function assertNotDeactivated(user: Pick<User, "id" | "deactivatedAt">): void {
+  if (!user.deactivatedAt) return;
+  getLogger().warn({ userId: user.id }, "signInWithProvider: rejected — account is deactivated");
+  throw new Error("INVALID_PROVIDER_TOKEN");
 }
 
 export async function loginWithGoogle(input: { idToken: string; role?: RegisterableRole }) {
@@ -265,6 +290,10 @@ export async function requestPasswordReset(input: { email: string }) {
     getLogger().debug({ email }, "requestPasswordReset: no account for this email — responding generically anyway");
     return;
   }
+  if (user.deactivatedAt) {
+    getLogger().warn({ userId: user.id }, "requestPasswordReset: account is deactivated — no code sent, responding generically");
+    return;
+  }
 
   const code = generateResetCode();
   await prisma.passwordResetToken.create({
@@ -284,6 +313,10 @@ export async function resetPassword(input: { email: string; code: string; newPas
   const user = await prisma.user.findUnique({ where: { email } });
   if (!user) {
     getLogger().warn({ email }, "resetPassword: rejected — no account for this email");
+    throw new Error("INVALID_RESET_CODE");
+  }
+  if (user.deactivatedAt) {
+    getLogger().warn({ userId: user.id }, "resetPassword: rejected — account is deactivated");
     throw new Error("INVALID_RESET_CODE");
   }
 

@@ -51,6 +51,8 @@ export async function deleteAccount(userId: string) {
     // Invites that name them by id or by address: the address is theirs too.
     await tx.coachClientInvite.deleteMany({ where: { OR: [{ clientId: userId }, { clientEmail: user.email }] } });
     await tx.earlyAccessSignup.deleteMany({ where: { email: user.email } });
+    // An admin invite sent to this address before it was used to sign up here.
+    await tx.adminInvite.deleteMany({ where: { email: user.email } });
     // Everything else cascades from the user row: profiles, weigh-ins,
     // subscriptions, requests, sent invites, coach sessions (with their
     // attendees and exceptions) and session attendance, accounts, reset codes,
@@ -122,16 +124,28 @@ async function collectImageKeys(userId: string): Promise<string[]> {
 }
 
 /**
- * The signed-in user as the database has them now. A token outlives the
+ * The signed-in user as the database has them now, or null when the account is
+ * gone or deactivated. A token outlives the
  * account it was issued for (deleted accounts, for one), so /me checks the row
  * rather than echoing the token — the apps call it on start to restore a session.
  */
 export async function getCurrentUser(userId: string) {
-  const user = await prisma.user.findUnique({ where: { id: userId }, select: PUBLIC_USER_FIELDS });
-  return user ? publicUser(user) : null;
+  const user = await prisma.user.findUnique({
+    where: { id: userId },
+    select: { ...PUBLIC_USER_FIELDS, deactivatedAt: true },
+  });
+  return user && !user.deactivatedAt ? publicUser(user) : null;
 }
 
-const PUBLIC_USER_FIELDS = { id: true, email: true, name: true, role: true, ageConfirmedAt: true, aiConsentAt: true } as const;
+const PUBLIC_USER_FIELDS = {
+  id: true,
+  email: true,
+  name: true,
+  role: true,
+  ageConfirmedAt: true,
+  aiConsentAt: true,
+  isSuperAdmin: true,
+} as const;
 
 /** "I'm 18 or older". Idempotent: the first confirmation's date is kept. */
 export async function confirmAge(userId: string) {
