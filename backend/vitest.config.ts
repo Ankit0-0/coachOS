@@ -26,6 +26,9 @@ export default defineConfig({
       APPLE_TEAM_ID: "",
       APPLE_KEY_ID: "",
       APPLE_PRIVATE_KEY: "",
+      // No email ever leaves a test, whatever the local .env says.
+      RESEND_API_KEY: "",
+      ADMIN_APP_URL: "http://localhost:5173",
       // No model call ever leaves a test, whatever the local .env says.
       AI_PROVIDER: "none",
       AI_PROVIDER_API_KEY: "",

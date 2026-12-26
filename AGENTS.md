@@ -242,13 +242,17 @@ it shipped with until the person installs a new build.
   library, no Tailwind, no icon packs.
 - The look is black and white: minimal, structured, clean tables and
   forms. The only images are the library's exercise and diet-item images.
-- It calls only `/v1/admin/*`, `/v1/auth/login` and `/v1/uploads/presign`
-  (library images, the same presign → PUT → store-the-key flow as the
-  apps), all through `src/lib/api.ts`, with the API URL from
+- It calls only `/v1/admin/*`, `/v1/admin-invites/*` (accepting an
+  invite), `/v1/auth/login`, `/v1/auth/forgot-password`,
+  `/v1/auth/reset-password`, `/v1/me` and `/v1/uploads/presign` (library
+  images, the same presign → PUT → store-the-key flow as the apps), all
+  through `src/lib/api.ts`, with the API URL from
   `VITE_API_URL`.
-- Admins are created only by `pnpm --filter backend admin:create`. NEVER
-  add admin sign-up, invite or role-change UI, and never let
-  `/v1/auth/register` accept `ADMIN`.
+- Super admins invite, deactivate and reactivate admins at `/admins`. An
+  invited person chooses their own password at `/accept-invite`. Only
+  `pnpm --filter backend admin:create -- --super` grants super admin: NEVER
+  let a request set `isSuperAdmin`, and never let `/v1/auth/register`
+  accept `ADMIN`.
 - Lint is `oxlint`. Warnings don't fail it; errors do.
 
 ## 9. Things you cannot do from the repo
@@ -373,7 +377,8 @@ without it, and Profile has an AI toggle plus Privacy policy and Terms
 rows. The client app hides Pay with UPI and the UPI ID on iOS.
 
 **Admin website:** coach approval, starter plans, the exercise and diet
-library, early-access signups.
+library, early-access signups, forgot password. Super admins also invite,
+deactivate and reactivate admins.
 
 **Landing page:** coachfolio.in, which sends coaches and clients to the web
 apps, with privacy, terms and account-deletion pages (18+, AI consent, DPDP
@@ -410,6 +415,8 @@ a secret: see `docs/store-release.md` and `docs/web-apps-deploy.md`.
   `APPLE_BUNDLE_IDS`. Steps: `docs/web-apps-deploy.md` sections 4 and 5.
 - Create a Sign in with Apple key and set `APPLE_TEAM_ID`, `APPLE_KEY_ID`
   and `APPLE_PRIVATE_KEY` on Render, so account deletion revokes Apple.
+- Set `ADMIN_APP_URL` on Render, then make the first super admin with
+  `admin:create -- --super`. Until then nobody can invite admins.
 - Deploy the landing page and the two web apps. Have the privacy policy and
   terms reviewed, and confirm the operator, location and courts in
   `landing-page/lib/site.ts`. Make `support@coachfolio.in` receive mail:

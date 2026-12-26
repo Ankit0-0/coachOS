@@ -2,6 +2,7 @@ import { useState, type FormEvent } from 'react';
 
 import { ApiError } from '../lib/api';
 import { useAuth } from '../lib/auth';
+import { ForgotPassword } from './ForgotPassword';
 
 function messageFor(error: unknown): string {
   if (error instanceof ApiError) {
@@ -18,6 +19,8 @@ export function Login() {
   const [password, setPassword] = useState('');
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const [isResetting, setIsResetting] = useState(false);
+  const [notice, setNotice] = useState<string | null>(null);
 
   const handleSubmit = async (event: FormEvent) => {
     event.preventDefault();
@@ -29,6 +32,7 @@ export function Login() {
     try {
       setIsSubmitting(true);
       setError(null);
+      setNotice(null);
       await signIn(email.trim().toLowerCase(), password);
     } catch (caught) {
       setError(messageFor(caught));
@@ -36,6 +40,21 @@ export function Login() {
       setIsSubmitting(false);
     }
   };
+
+  if (isResetting) {
+    return (
+      <ForgotPassword
+        initialEmail={email}
+        onBack={() => setIsResetting(false)}
+        onDone={(resetEmail) => {
+          setEmail(resetEmail);
+          setPassword('');
+          setNotice('Your password has been changed. Sign in with the new one.');
+          setIsResetting(false);
+        }}
+      />
+    );
+  }
 
   return (
     <div style={{ maxWidth: 360, margin: '0 auto', padding: 'var(--s6) var(--s4)' }}>
@@ -78,6 +97,12 @@ export function Login() {
           />
         </div>
 
+        {notice ? (
+          <div className="notice" role="status">
+            {notice}
+          </div>
+        ) : null}
+
         {error ? (
           <div className="notice" role="alert">
             {error}
@@ -86,6 +111,18 @@ export function Login() {
 
         <button type="submit" className="button buttonPrimary" disabled={isSubmitting}>
           {isSubmitting ? 'Signing in…' : 'Sign in'}
+        </button>
+
+        <button
+          type="button"
+          className="rowLink"
+          disabled={isSubmitting}
+          onClick={() => {
+            setError(null);
+            setNotice(null);
+            setIsResetting(true);
+          }}>
+          Forgot password?
         </button>
       </form>
     </div>

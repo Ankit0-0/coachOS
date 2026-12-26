@@ -43,6 +43,13 @@ export class ApiError extends Error {
   }
 }
 
+let onSessionExpired: (() => void) | null = null;
+
+/** Called when the server refuses the stored token: it expired, or the admin was deactivated. */
+export function setSessionExpiredHandler(handler: (() => void) | null): void {
+  onSessionExpired = handler;
+}
+
 type RequestOptions = {
   method?: 'GET' | 'POST' | 'PATCH' | 'DELETE';
   body?: unknown;
@@ -54,10 +61,8 @@ async function request<T>(path: string, options: RequestOptions = {}): Promise<T
 
   const headers: Record<string, string> = {};
   if (body !== undefined) headers['Content-Type'] = 'application/json';
-  if (auth) {
-    const token = loadToken();
-    if (token) headers.Authorization = `Bearer ${token}`;
-  }
+  const token = auth ? loadToken() : null;
+  if (token) headers.Authorization = `Bearer ${token}`;
 
   let response: Response;
   try {
@@ -68,6 +73,13 @@ async function request<T>(path: string, options: RequestOptions = {}): Promise<T
     });
   } catch {
     throw new ApiError(0, 'Could not reach the server. Check that the backend is running.');
+  }
+
+  // Only if that token is still the stored one: a slow reply to an old session
+  // mustn't end the one that replaced it.
+  if (response.status === 401 && token && loadToken() === token) {
+    clearToken();
+    onSessionExpired?.();
   }
 
   if (response.status === 204) return undefined as T;
@@ -99,6 +111,13 @@ export interface AuthUser {
   email: string;
   name: string;
   role: Role;
+  /** Admins only. Decides what the site shows; the server does the enforcing. */
+  isSuperAdmin?: boolean;
+}
+
+export interface Session {
+  user: AuthUser;
+  accessToken: string;
 }
 
 export interface CoachSummary {
@@ -189,7 +208,7 @@ export interface Plan {
 
 export const authApi = {
   login(email: string, password: string) {
-    return request<{ user: AuthUser; accessToken: string }>('/auth/login', {
+    return request<Session>('/auth/login', {
       method: 'POST',
       body: { email, password },
       auth: false,
@@ -198,6 +217,85 @@ export const authApi = {
 
   me() {
     return request<{ user: AuthUser }>('/me').then((data) => data.user);
+  },
+
+  /** Answers the same whether or not the address has an account. */
+  forgotPassword(email: string) {
+    return request<void>('/auth/forgot-password', { method: 'POST', body: { email }, auth: false });
+  },
+
+  resetPassword(input: { email: string; code: string; newPassword: string }) {
+    return request<void>('/auth/reset-password', { method: 'POST', body: input, auth: false });
+  },
+};
+
+// ---------------------------------------------------------------------------
+// Admins and admin invites (super admins only)
+// ---------------------------------------------------------------------------
+
+export interface AdminAccount {
+  id: string;
+  name: string;
+  email: string;
+  isSuperAdmin: boolean;
+  deactivatedAt: string | null;
+  createdAt: string;
+}
+
+export interface AdminInvite {
+  id: string;
+  name: string;
+  email: string;
+  createdAt: string;
+  expiresAt: string;
+  isExpired: boolean;
+}
+
+/** The link is only ever returned here, when it is made. */
+export interface IssuedInvite {
+  invite: AdminInvite;
+  inviteUrl: string;
+  emailSent: boolean;
+}
+
+export const adminAdminsApi = {
+  list() {
+    return request<{ admins: AdminAccount[]; invites: AdminInvite[] }>('/admin/admins');
+  },
+
+  invite(input: { name: string; email: string }) {
+    return request<IssuedInvite>('/admin/admins/invites', { method: 'POST', body: input });
+  },
+
+  resendInvite(id: string) {
+    return request<IssuedInvite>(`/admin/admins/invites/${encodeURIComponent(id)}/resend`, { method: 'POST' });
+  },
+
+  cancelInvite(id: string) {
+    return request<void>(`/admin/admins/invites/${encodeURIComponent(id)}`, { method: 'DELETE' });
+  },
+
+  deactivate(id: string) {
+    return request<{ admin: AdminAccount }>(`/admin/admins/${encodeURIComponent(id)}/deactivate`, { method: 'POST' });
+  },
+
+  reactivate(id: string) {
+    return request<{ admin: AdminAccount }>(`/admin/admins/${encodeURIComponent(id)}/reactivate`, { method: 'POST' });
+  },
+};
+
+/** For the person invited, who has no account yet. The token goes in the body, never the URL. */
+export const adminInviteApi = {
+  lookup(token: string) {
+    return request<{ name: string; email: string }>('/admin-invites/lookup', {
+      method: 'POST',
+      body: { token },
+      auth: false,
+    });
+  },
+
+  accept(token: string, password: string) {
+    return request<Session>('/admin-invites/accept', { method: 'POST', body: { token, password }, auth: false });
   },
 };
 

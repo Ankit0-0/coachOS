@@ -64,6 +64,12 @@ model User {
   /// When they allowed AI features (meal estimates, plan import). Null is off.
   aiConsentAt    DateTime?
 
+  /// May invite and deactivate other admins. Granted only by
+  /// scripts/create-admin.ts --super, never by a request. The role stays ADMIN.
+  isSuperAdmin  Boolean   @default(false)
+  /// Set while an admin is locked out; clearing it restores access. Only ever set on admins.
+  deactivatedAt DateTime?
+
   accounts Account[]
 
   plansCreated        Plan[]           @relation("PlanCreator")
@@ -91,6 +97,7 @@ model User {
 
   passwordResetTokens PasswordResetToken[]
   pushTokens          PushToken[]
+  adminInvitesSent    AdminInvite[]
 
   /// A coach's own library additions. Global (admin) entries have no owner.
   exercises Exercise[]
@@ -123,6 +130,25 @@ model PasswordResetToken {
   createdAt DateTime  @default(now())
 
   @@index([userId])
+}
+
+/// An invitation to become an admin, sent by a super admin. The link carries
+/// the token; only its SHA-256 is stored. A partial unique index in the
+/// migration allows one open (not accepted, not revoked) invite per address.
+model AdminInvite {
+  id          String    @id @default(cuid())
+  email       String
+  name        String
+  tokenHash   String    @unique
+  expiresAt   DateTime
+  acceptedAt  DateTime?
+  revokedAt   DateTime?
+  createdAt   DateTime  @default(now())
+  invitedById String?
+  invitedBy   User?     @relation(fields: [invitedById], references: [id], onDelete: SetNull)
+
+  @@index([email])
+  @@index([invitedById])
 }
 
 model CoachClientInvite {

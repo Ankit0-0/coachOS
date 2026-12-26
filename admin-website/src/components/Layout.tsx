@@ -28,6 +28,11 @@ export function Layout() {
               <NavLink to="/early-access" style={navLinkStyle}>
                 Early access
               </NavLink>
+              {user?.isSuperAdmin ? (
+                <NavLink to="/admins" style={navLinkStyle}>
+                  Admins
+                </NavLink>
+              ) : null}
             </nav>
           </div>
 

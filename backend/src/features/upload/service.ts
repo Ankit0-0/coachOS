@@ -11,6 +11,7 @@ import { createId } from "@paralleldrive/cuid2";
 
 import { env } from "../../config/env.js";
 import { getLogger } from "../../config/logger.js";
+import { prisma } from "../../config/prisma.config.js";
 import { ALLOWED_CONTENT_TYPES, type AllowedContentType, type UploadPurpose } from "./schemas.js";
 
 /** Long enough for a phone on a slow connection, short enough to be useless if leaked. */
@@ -90,6 +91,14 @@ export async function createPresignedUpload(
   userId: string,
   input: { contentType: AllowedContentType; purpose: UploadPurpose },
 ): Promise<{ uploadUrl: string; key: string }> {
+  // Outside /admin, so requireActiveAdmin doesn't cover it: a token issued
+  // before the account was deactivated would still work here.
+  const user = await prisma.user.findUnique({ where: { id: userId }, select: { deactivatedAt: true } });
+  if (user?.deactivatedAt) {
+    getLogger().warn({ userId }, "createPresignedUpload: rejected — account is deactivated");
+    throw new Error("ACCOUNT_DEACTIVATED");
+  }
+
   const config = readConfig();
   if (!config) throw new Error("S3_NOT_CONFIGURED");
 

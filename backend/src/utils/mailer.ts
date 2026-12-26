@@ -3,7 +3,9 @@ import { getLogger } from "../config/logger.js";
 
 const RESEND_ENDPOINT = "https://api.resend.com/emails";
 
-function resetEmailBody(code: string): { subject: string; text: string; html: string } {
+type EmailContent = { subject: string; text: string; html: string };
+
+function resetEmailBody(code: string): EmailContent {
   return {
     subject: "Your CoachFolio password reset code",
     text: [
@@ -21,6 +23,51 @@ function resetEmailBody(code: string): { subject: string; text: string; html: st
       "<p>If you didn't ask to reset your password, you can ignore this email.</p>",
     ].join(""),
   };
+}
+
+/**
+ * Posts one email to Resend and says whether it was accepted. Never throws: a
+ * delivery failure is the caller's to handle, not a reason to fail the request.
+ */
+async function sendEmail(
+  to: string,
+  content: EmailContent,
+  log: {
+    /** What the email is, for the log line. */
+    label: string;
+    fields?: Record<string, unknown>;
+    /** Off for an email carrying a link that must never be logged: the provider's reply could quote it. */
+    includeReply: boolean;
+  },
+): Promise<boolean> {
+  try {
+    const response = await fetch(RESEND_ENDPOINT, {
+      method: "POST",
+      headers: {
+        Authorization: `Bearer ${env.resendApiKey}`,
+        "Content-Type": "application/json",
+      },
+      body: JSON.stringify({ from: env.resendFromEmail, to: [to], ...content }),
+    });
+
+    if (!response.ok) {
+      getLogger().error(
+        {
+          ...log.fields,
+          status: response.status,
+          ...(log.includeReply ? { body: await response.text().catch(() => "") } : {}),
+        },
+        `mailer: Resend rejected the ${log.label} email`,
+      );
+      return false;
+    }
+
+    getLogger().debug({ ...log.fields }, `mailer: ${log.label} email sent`);
+    return true;
+  } catch (error) {
+    getLogger().error({ err: error, ...log.fields }, `mailer: ${log.label} email failed to send`);
+    return false;
+  }
 }
 
 /**
@@ -48,30 +95,40 @@ export async function sendPasswordResetEmail(to: string, code: string): Promise<
     return;
   }
 
-  const { subject, text, html } = resetEmailBody(code);
+  // The result is ignored: a delivery failure must not tell the caller whether
+  // the address exists, and forgot-password always answers the same way.
+  await sendEmail(to, resetEmailBody(code), { label: "password reset", fields: { to }, includeReply: true });
+}
 
-  try {
-    const response = await fetch(RESEND_ENDPOINT, {
-      method: "POST",
-      headers: {
-        Authorization: `Bearer ${env.resendApiKey}`,
-        "Content-Type": "application/json",
-      },
-      body: JSON.stringify({ from: env.resendFromEmail, to: [to], subject, text, html }),
-    });
+function adminInviteEmailBody(inviteUrl: string): EmailContent {
+  return {
+    subject: "You've been invited to manage CoachFolio",
+    text: [
+      "You've been invited to manage CoachFolio. Open this link to choose a password and create your admin account:",
+      "",
+      inviteUrl,
+      "",
+      "The link works once and expires in 48 hours.",
+      "If you weren't expecting this, you can ignore this email.",
+    ].join("\n"),
+    html: [
+      "<p>You've been invited to manage CoachFolio. Open this link to choose a password and create your admin account:</p>",
+      `<p><a href="${inviteUrl}">${inviteUrl}</a></p>`,
+      "<p>The link works once and expires in 48 hours.</p>",
+      "<p>If you weren't expecting this, you can ignore this email.</p>",
+    ].join(""),
+  };
+}
 
-    if (!response.ok) {
-      // Never rethrow: a delivery failure must not tell the caller whether the
-      // address exists, and forgot-password always answers the same way.
-      getLogger().error(
-        { to, status: response.status, body: await response.text().catch(() => "") },
-        "mailer: Resend rejected the password reset email",
-      );
-      return;
-    }
-
-    getLogger().debug({ to }, "mailer: password reset email sent");
-  } catch (error) {
-    getLogger().error({ err: error, to }, "mailer: password reset email failed to send");
+/**
+ * Sends an admin invite and says whether it went out; the super admin passes
+ * the link on by hand when it didn't. Unlike the reset code, the link is never
+ * logged, not even in development: it creates an admin.
+ */
+export async function sendAdminInviteEmail(to: string, inviteUrl: string): Promise<boolean> {
+  if (!env.resendApiKey) {
+    getLogger().warn("mailer: RESEND_API_KEY is not set — no admin invite email sent");
+    return false;
   }
+  return sendEmail(to, adminInviteEmailBody(inviteUrl), { label: "admin invite", includeReply: false });
 }

@@ -41,6 +41,8 @@ uploadRouter.post("/presign", async (request, response) => {
       // The missing variable names are already in the log from the service.
       // 503 rather than 500: the request was fine, the server isn't ready.
       sendError(response, 503);
+    } else if (code === "ACCOUNT_DEACTIVATED") {
+      sendError(response, 401);
     } else {
       getLogger().error({ err: error, url: request.originalUrl }, "uploads: unexpected error");
       sendError(response, 500);

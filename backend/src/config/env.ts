@@ -70,6 +70,14 @@ export const env = {
     .split(",")
     .map((url) => url.trim())
     .filter(Boolean),
+  /**
+   * The admin website's address, which admin invite links point to. Defaults to
+   * the local dev server, except in production: there it stays undefined and
+   * inviting answers 503, rather than sending out a localhost link.
+   */
+  adminAppUrl:
+    process.env.ADMIN_APP_URL?.trim().replace(/\/+$/, "") ||
+    (process.env.NODE_ENV === "production" ? undefined : "http://localhost:5173"),
   /** Unset (or blank) means "info" in production, "debug" anywhere else. */
   logLevel: process.env.LOG_LEVEL?.trim() || (process.env.NODE_ENV === "production" ? "info" : "debug"),
   appVersion: process.env.APP_VERSION ?? packageJson.version ?? "unknown",

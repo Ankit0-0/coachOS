@@ -1,7 +1,10 @@
 import { Router } from "express";
 
+import { requireActiveAdmin } from "./middleware/admin.js";
+import { requireAuth } from "./middleware/auth.js";
 import { accountRouter, meRouter } from "./features/account/routes.js";
 import { adminCoachRouter, adminPlanRouter } from "./features/admin/routes.js";
+import { adminAdminRouter, adminInviteRouter } from "./features/admin-access/routes.js";
 import { authRouter } from "./features/auth/routes.js";
 import {
   clientCoachRequestRouter,
@@ -34,6 +37,12 @@ router.use("/account", accountRouter);
 router.use("/push-tokens", pushTokenRouter);
 // Public: the landing page posts here with no token. Rate limited in its router.
 router.use("/early-access", earlyAccessRouter);
+// Public: an invited admin has no account yet. Rate limited in its router.
+router.use("/admin-invites", adminInviteRouter);
+// Every admin route goes below this line, under /admin: it checks the account
+// in the database, so a deactivated admin loses access at once.
+router.use("/admin", requireAuth, requireActiveAdmin);
+router.use("/admin/admins", adminAdminRouter);
 router.use("/admin/early-access", adminEarlyAccessRouter);
 router.use("/admin/coaches", adminCoachRouter);
 router.use("/admin/plans", adminPlanRouter);
