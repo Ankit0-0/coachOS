@@ -11,7 +11,7 @@ const DURATION = 600;
 
 /**
  * Takes over from the native splash and fades it out, so the hand-off into the
- * app is a fade rather than a cut. It draws the same colour and wordmark as the
+ * app is a fade rather than a cut. It draws the same colour and logo as the
  * native splash (app.json), which is what makes the swap invisible.
  */
 export function AnimatedSplashOverlay() {
@@ -37,7 +37,7 @@ export function AnimatedSplashOverlay() {
     },
   });
 
-  const wordmark = <Image style={styles.wordmark} source={require('@/assets/images/splash-icon.png')} />;
+  const logo = <Image style={styles.logo} source={require('@/assets/images/splash-icon.png')} />;
 
   return animate ? (
     <Animated.View
@@ -48,7 +48,7 @@ export function AnimatedSplashOverlay() {
         }
       })}
       style={[styles.splashOverlay, { backgroundColor: SplashBackground }]}>
-      {wordmark}
+      {logo}
     </Animated.View>
   ) : (
     <View
@@ -58,16 +58,16 @@ export function AnimatedSplashOverlay() {
         });
       }}
       style={[styles.splashOverlay, { backgroundColor: SplashBackground }]}>
-      {wordmark}
+      {logo}
     </View>
   );
 }
 
 const styles = StyleSheet.create({
-  /** Same width the native splash uses (imageWidth: 200); the PNG is 1200x360. */
-  wordmark: {
+  /** Same width the native splash uses (imageWidth: 200); the PNG is square. */
+  logo: {
     width: 200,
-    height: 60,
+    height: 200,
   },
   splashOverlay: {
     ...StyleSheet.absoluteFill,

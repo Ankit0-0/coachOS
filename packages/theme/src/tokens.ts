@@ -22,6 +22,9 @@ export const Palette = {
   terracottaDeep: '#A2502E',
   terracottaSoft: '#F4E3D8',
   white: '#FFFFFF',
+  // The app logo's backgrounds (scripts/build-icons.mjs): coach, client.
+  logoForest: '#1A352E',
+  logoCream: '#F1EBDD',
 
   // Warm dark, derived from the same hues for the dark theme.
   ink: '#131614',

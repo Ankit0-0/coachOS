@@ -23,7 +23,7 @@ export {
 } from '@coachos/theme';
 
 /**
- * Behind the launch wordmark. Fixed, not themed: it must match the native
+ * Behind the launch logo. Fixed, not themed: it must match the native
  * splash in app.json, shown before the stored appearance is known.
  */
-export const SplashBackground = Palette.forest;
+export const SplashBackground = Palette.logoForest;

@@ -1,4 +1,5 @@
-// Builds every CoachFolio icon from one wordmark recipe.
+// Builds every CoachFolio icon: the apps' from the "Shared bar" mark, the
+// landing page's from the wordmark.
 //
 //   node scripts/build-icons.mjs
 //
@@ -28,12 +29,40 @@ const CREAM = '#F7F5EF';
 const TERRACOTTA = '#C96F4A';
 const SAGE = '#DDE7DC';
 
+// The logo's own colours, `logoForest` and `logoCream` in packages/theme. The
+// apps' splash backgrounds (app.json) use the first two.
+const LOGO_FOREST = '#1A352E';
+const LOGO_CREAM = '#F1EBDD';
+const LOGO_ORANGE = '#D9783F';
+
 const fontsFrom = createRequire(join(root, 'mobile/coaches/package.json'));
 const heading = opentype.loadSync(fontsFrom.resolve('@expo-google-fonts/manrope/800ExtraBold/Manrope_800ExtraBold.ttf'));
 const body = opentype.loadSync(fontsFrom.resolve('@expo-google-fonts/dm-sans/500Medium/DMSans_500Medium.ttf'));
 
 /** Android crops the adaptive foreground to a circle this wide, centred on 1024. */
 const ADAPTIVE_SAFE_DIAMETER = 660;
+
+/** How far the "Shared bar" ink reaches from the centre of its 1024 square: the ends of the bar. */
+const SHARED_BAR_RADIUS = 332;
+
+/**
+ * The "Shared bar" mark: one barbell, the coach's plates on one side and the
+ * client's (always orange) on the other. Drawn on a 1024 square and scaled
+ * about its centre.
+ */
+function sharedBar(scale, coachSide, clientSide) {
+  const plate = (x, y, width, height, rx, fill) =>
+    `<rect x="${x}" y="${y}" width="${width}" height="${height}" rx="${rx}" fill="${fill}"/>`;
+  return (
+    `<g transform="translate(512 512) scale(${Number(scale.toFixed(4))}) rotate(-35) translate(-512 -512)">` +
+    plate(180, 480, 664, 64, 32, coachSide) +
+    plate(330, 322, 92, 380, 36, coachSide) +
+    plate(226, 382, 80, 260, 34, coachSide) +
+    plate(602, 322, 92, 380, 36, clientSide) +
+    plate(718, 382, 80, 260, 34, clientSide) +
+    `</g>`
+  );
+}
 
 /** Glyph outlines for `text` at `size`, with tracking as a fraction of the size. */
 function outline(font, text, size, tracking) {
@@ -112,59 +141,54 @@ async function emit(name, svg, outputs) {
 const svgWidth = (svg) => Number(/width="(\d+)"/.exec(svg)[1]);
 const svgHeight = (svg) => Number(/height="(\d+)"/.exec(svg)[1]);
 
-function assertInsideSafeCircle(name, box) {
-  const centre = 512;
+function assertInsideSafeCircle(name, reach) {
   const radius = ADAPTIVE_SAFE_DIAMETER / 2;
-  const corners = [
-    [box.x1, box.y1],
-    [box.x2, box.y1],
-    [box.x1, box.y2],
-    [box.x2, box.y2],
-  ];
-  const farthest = Math.max(...corners.map(([x, y]) => Math.hypot(x - centre, y - centre)));
-  if (farthest > radius) {
-    throw new Error(`${name}: ink reaches ${farthest.toFixed(1)}px from the centre, outside the ${radius}px safe circle`);
+  if (reach > radius) {
+    throw new Error(`${name}: ink reaches ${reach.toFixed(1)}px from the centre, outside the ${radius}px safe circle`);
   }
-  console.log(`${name}: ink within ${farthest.toFixed(1)}px of centre (safe radius ${radius}px)`);
+  console.log(`${name}: ink within ${reach.toFixed(1)}px of centre (safe radius ${radius}px)`);
 }
 
 const apps = [
-  { dir: 'mobile/coaches', key: 'coach', word: 'coach', letter: 'c' },
-  { dir: 'mobile/clients', key: 'client', word: 'client', letter: 'l' },
+  { dir: 'mobile/coaches', key: 'coach', background: LOGO_FOREST, coachSide: LOGO_CREAM },
+  { dir: 'mobile/clients', key: 'client', background: LOGO_CREAM, coachSide: LOGO_FOREST },
 ];
 
 for (const app of apps) {
   const images = join(root, app.dir, 'assets/images');
+  const mark = (scale) => sharedBar(scale, app.coachSide, LOGO_ORANGE);
+  const whiteMark = (scale) => sharedBar(scale, '#FFFFFF', '#FFFFFF');
 
   // App Store and Play Store icon: opaque, full bleed, the OS masks it.
-  const icon = wordmark(app.word, { canvas: 1024, width: 0.7 * 1024 });
-  await emit(`icon-${app.key}`, doc(square(1024), icon.svg(), FOREST), [{ file: join(images, 'icon.png'), size: 1024 }]);
+  await emit(`icon-${app.key}`, doc(square(1024), mark(1), app.background), [{ file: join(images, 'icon.png'), size: 1024 }]);
 
-  // Android adaptive icon: foreground on a solid background layer, cropped to
-  // a circle (or squircle) by the launcher, so the word is smaller.
-  const adaptive = wordmark(app.word, { canvas: 1024, width: 0.56 * 1024 });
-  assertInsideSafeCircle(`${app.key} adaptive foreground`, adaptive.box);
-  await emit(`adaptive-foreground-${app.key}`, doc(square(1024), adaptive.svg()), [
+  // Android adaptive icon: launchers show the middle 72 of 108dp, so shrinking
+  // the mark by that much makes it look the size it is in icon.png.
+  const adaptiveScale = 72 / 108;
+  assertInsideSafeCircle(`${app.key} adaptive foreground`, SHARED_BAR_RADIUS * adaptiveScale);
+  await emit(`adaptive-foreground-${app.key}`, doc(square(1024), mark(adaptiveScale)), [
     { file: join(images, 'android-icon-foreground.png'), size: 1024 },
   ]);
-  // Android 13 themed icons tint this one colour, so word and bar are both white.
-  await emit(`adaptive-monochrome-${app.key}`, doc(square(1024), adaptive.svg('#FFFFFF', '#FFFFFF')), [
+  // Android 13 themed icons tint this one colour, so both sides are white.
+  await emit(`adaptive-monochrome-${app.key}`, doc(square(1024), whiteMark(adaptiveScale)), [
     { file: join(images, 'android-icon-monochrome.png'), size: 1024 },
   ]);
-  await emit(`adaptive-background-${app.key}`, doc(square(1024), '', FOREST), [
+  await emit(`adaptive-background-${app.key}`, doc(square(1024), '', app.background), [
     { file: join(images, 'android-icon-background.png'), size: 1024 },
   ]);
 
-  // Splash: transparent, drawn over the splash background colour.
-  const splash = wordmark(app.word, { canvas: 1024, width: 0.5 * 1024 });
-  await emit(`splash-${app.key}`, doc(square(1024), splash.svg()), [{ file: join(images, 'splash-icon.png'), size: 1024 }]);
+  // Splash: transparent, drawn over the splash background in app.json, which
+  // is the app's logo background.
+  await emit(`splash-${app.key}`, doc(square(1024), mark(1)), [{ file: join(images, 'splash-icon.png'), size: 1024 }]);
 
-  // Favicon: the full word is unreadable at 16px, so one letter.
-  const favicon = wordmark(app.letter, { canvas: 48, height: 0.5 * 48, minBarWidth: 0.42 * 48, lift: 0.02 });
-  await emit(`favicon-${app.key}`, doc(square(48), favicon.svg(), FOREST), [
+  // Favicon and Android status bar icon: tiny, so the mark fills more of them.
+  await emit(`favicon-${app.key}`, doc(square(1024), mark(1.25), app.background), [
     { file: join(images, 'favicon.png'), size: 48 },
     { file: join(images, 'favicon-32.png'), size: 32 },
     { file: join(images, 'favicon-16.png'), size: 16 },
+  ]);
+  await emit(`notification-${app.key}`, doc(square(1024), whiteMark(1.4)), [
+    { file: join(images, 'notification-icon.png'), size: 96 },
   ]);
 }
 
@@ -284,11 +308,11 @@ async function contactSheet() {
       const id = `${app.key}-${shape}`;
       items.push(
         `<clipPath id="${id}">${clip}</clipPath>`,
-        `<g transform="translate(${x} ${y})"><g clip-path="url(#${id})"><rect width="1024" height="1024" fill="${FOREST}"/>` +
+        `<g transform="translate(${x} ${y})"><g clip-path="url(#${id})"><rect width="1024" height="1024" fill="${app.background}"/>` +
           `<image width="1024" height="1024" href="${foreground}"/></g>` +
           `<circle cx="512" cy="512" r="${radius}" fill="none" stroke="#FF3B30" stroke-width="2" stroke-dasharray="12 10"/></g>`,
         `<g transform="translate(${x + 1024 + pad} ${y})"><g transform="scale(${48 / 1024})"><g clip-path="url(#${id})">` +
-          `<rect width="1024" height="1024" fill="${FOREST}"/><image width="1024" height="1024" href="${foreground}"/></g></g></g>`,
+          `<rect width="1024" height="1024" fill="${app.background}"/><image width="1024" height="1024" href="${foreground}"/></g></g></g>`,
         label(`${app.key} adaptive, ${shape} mask (dashed: ${ADAPTIVE_SAFE_DIAMETER}px safe circle)`, x, y - 10),
       );
       x += 1024 + 48 + 3 * pad;
