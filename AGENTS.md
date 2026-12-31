@@ -9,8 +9,9 @@ given, stop and say so in your reply instead of silently picking one.
 ## 0. Before you change anything
 
 1. Confirm the repository: `git remote get-url origin` must be
-   `https://github.com/Ankit0-0/coachOS` (case-insensitive, `.git` optional).
-   If it isn't, stop and say so. Agents have run this project's tasks in the
+   `https://github.com/feyn-hq/coachfolio` (case-insensitive, `.git`
+   optional). If it isn't, stop and say so. `Ankit0-0/coachOS` is the old,
+   non-production copy. Agents have run this project's tasks in the
    wrong repository before.
 2. Read the AGENTS.md nearest each file you will touch, in addition to this
    one: `backend/AGENTS.md`, `mobile/coaches/AGENTS.md` and
@@ -35,7 +36,7 @@ given, stop and say so in your reply instead of silently picking one.
 | `landing-page/` | `coachos-landing` | Next.js static export, the site at coachfolio.in | Render static site |
 | `packages/theme/` | `@coachos/theme` | Design tokens and shared React Native components | Source-only; both apps compile it |
 | `docs/` | — | `store-release.md`, `web-apps-deploy.md`, `brand/` (icon SVG sources), `theme-screens/` | — |
-| `scripts/build-icons.mjs` | — | Regenerates every app icon from `docs/brand/*.svg` | — |
+| `scripts/build-icons.mjs` | — | Draws every app icon; also writes `docs/brand/*.svg` | — |
 | `marketing/` | — | Launch posts and captions | — |
 | `mobile/dummy-data/` | — | Unused fixtures. Nothing imports it; don't start | — |
 
@@ -367,7 +368,8 @@ a launch step is done.
 - My coach: subscription, Pay with UPI, "I've paid", receipts, WhatsApp.
 - Explore coaches and send a request to join one.
 
-**Both apps:** Google and Apple first on the welcome screen, then email
+**Both apps:** the "Shared bar" barbell logo (forest for coaches, cream for
+clients) on icons and splash. Google and Apple first on the welcome screen, then email
 (Apple on iOS and the web builds, not in the Android app). Weight trend over
 a range or month by month, push notifications and local reminders, light and
 dark themes, account deletion, Sentry, web builds. 18+ only: a checkbox on sign-up and an age
